@@ -17,7 +17,7 @@ Notch is a small bar at the top of the screen. It shows the current track, opens
 - **Clipboard:** your last 30 copied items, which you can pin. Items that password managers mark as private are not kept.
 - **Video:** drop a YouTube link to open an always-on-top player.
 - **Timer**, four themes, five accent colours, three sizes and three positions.
-- **CMF earbuds (experimental):** battery, noise cancellation and transparency. Not yet tested with real earbuds.
+- **CMF earbuds:** battery, noise cancellation and transparency, without reaching for your phone. Tested with CMF Buds.
 
 ## Install
 

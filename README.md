@@ -34,7 +34,7 @@ Notch è una piccola barra in cima allo schermo. Mostra il brano in riproduzione
   </tr>
   <tr>
     <td><img src="assets/timer.png" alt="Scheda Timer"><br><b>Timer</b><br>Un conto alla rovescia a matrice di punti.</td>
-    <td><img src="assets/cuffie.png" alt="Scheda Cuffie"><br><b>Cuffie CMF</b> (sperimentale)<br>Batteria, riduzione del rumore e trasparenza. Non è ancora stato provato con cuffie vere.</td>
+    <td><img src="assets/cuffie.png" alt="Scheda Cuffie"><br><b>Cuffie CMF</b><br>Batteria, riduzione del rumore e trasparenza, senza aprire il telefono. Provato con le CMF Buds.</td>
   </tr>
 </table>
 

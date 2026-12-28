@@ -6,11 +6,10 @@ Il programma non ha una firma digitale a pagamento, quindi Windows può mostrare
 
 ## Cosa c'è dentro
 
+- Controllo delle cuffie CMF: batteria, riduzione del rumore e trasparenza (provato con le CMF Buds)
 - Musica e volume
 - Ripiano per i file e cronologia degli appunti
 - Video di YouTube in una finestra sempre in primo piano
 - Scambio di file con Android tramite Quick Share
 - Timer
 - Temi, colori, dimensione e posizione
-
-Il controllo delle cuffie CMF è **sperimentale**: non è ancora stato provato con cuffie vere.
