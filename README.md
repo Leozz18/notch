@@ -1,0 +1,121 @@
+<p align="center">
+  <img src="assets/banner.png" alt="Notch: musica, file, appunti, video e scambio con Android in cima allo schermo di Windows">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Leozz18/notch/releases/latest"><img src="https://img.shields.io/github/v/release/Leozz18/notch?style=flat-square&label=release&color=d71921" alt="Ultima release"></a>
+  <a href="https://github.com/Leozz18/notch/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leozz18/notch/build.yml?branch=main&style=flat-square&label=build" alt="Stato della build"></a>
+  <img src="https://img.shields.io/badge/Windows-11-111?style=flat-square" alt="Windows 11">
+  <img src="https://img.shields.io/badge/Rust-2024-111?style=flat-square" alt="Rust 2024">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-MIT-111?style=flat-square" alt="Licenza MIT"></a>
+</p>
+
+<p align="center">
+  <b><a href="https://github.com/Leozz18/notch/releases/latest/download/Notch.exe">Scarica Notch.exe</a></b>
+  &nbsp;·&nbsp; <a href="#funzioni">Funzioni</a>
+  &nbsp;·&nbsp; <a href="#scambio-con-android">Android</a>
+  &nbsp;·&nbsp; <a href="README.en.md">English</a>
+</p>
+
+Notch è una piccola barra in cima allo schermo. Mostra il brano in riproduzione, si apre con un clic e si fa da parte quando una finestra è a schermo intero. È un solo file, scritto in Rust e disegnato direttamente dalla scheda grafica.
+
+<!-- VIDEO PRINCIPALE: incolla qui sotto, su una riga da solo, il link del video -->
+
+## Funzioni
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/musica.png" alt="Scheda Musica"><br><b>Musica</b><br>Brano, copertina, avanzamento e volume di qualsiasi programma che Windows riconosce, come Spotify o il browser.</td>
+    <td width="50%"><img src="assets/file.png" alt="Scheda File"><br><b>File</b><br>Trascina i file sul notch per tenerli a portata di mano, poi trascinali dove servono.</td>
+  </tr>
+  <tr>
+    <td><img src="assets/telefono.png" alt="Richiesta dal telefono e invio al telefono"><br><b>Android</b><br>Manda e ricevi file con Quick Share, senza installare niente sul telefono.</td>
+    <td><img src="assets/appunti.png" alt="Scheda Appunti"><br><b>Appunti</b><br>Le ultime 30 cose copiate, con la possibilità di fissarle. Ciò che i gestori di password segnano come riservato non viene conservato.</td>
+  </tr>
+  <tr>
+    <td><img src="assets/timer.png" alt="Scheda Timer"><br><b>Timer</b><br>Un conto alla rovescia a matrice di punti.</td>
+    <td><img src="assets/cuffie.png" alt="Scheda Cuffie"><br><b>Cuffie CMF</b> (sperimentale)<br>Batteria, riduzione del rumore e trasparenza. Non è ancora stato provato con cuffie vere.</td>
+  </tr>
+</table>
+
+**Video.** Trascina sul notch un link di YouTube: si apre un player sempre in primo piano, da spostare e ridimensionare dove vuoi.
+
+**Aspetto.** Quattro temi, cinque colori, tre dimensioni e tre posizioni. Le funzioni che non usi si possono spegnere.
+
+<p align="center"><img src="assets/impostazioni.png" width="620" alt="Finestra delle impostazioni"></p>
+
+## Installazione
+
+1. Scarica [`Notch.exe`](https://github.com/Leozz18/notch/releases/latest/download/Notch.exe) e mettilo in una cartella a tua scelta.
+2. Aprilo. Se Windows mostra un avviso, scegli **Ulteriori informazioni → Esegui comunque**: compare perché il programma non ha una firma digitale a pagamento.
+3. Se Windows chiede il permesso di usare la rete, consentilo: serve solo a ricevere file dal telefono.
+
+Clic con il tasto destro sul notch per aprire le impostazioni o chiuderlo. Per rimuoverlo, disattiva l'avvio automatico se l'avevi acceso, chiudilo, poi elimina il file e la cartella `%LOCALAPPDATA%\Notch`.
+
+**Requisiti:** Windows 11 a 64 bit. Il player usa WebView2, già presente nel sistema.
+
+## Scambio con Android
+
+Telefono e PC devono essere collegati allo stesso router, con il Bluetooth acceso.
+
+| Dal telefono al PC | Dal PC al telefono |
+|:--|:--|
+| Tocca **Condividi → Quick Share** | Trascina un file sul notch e lascialo su **Invia al telefono** |
+| Scegli il nome del PC | Scegli il telefono, oppure inquadra il codice QR |
+| Controlla il codice e premi **Accetta** sul notch | Conferma sul telefono |
+
+I file ricevuti finiscono in Download. Il trasferimento è cifrato e resta nella rete di casa. Da **Impostazioni → Telefono** scegli chi può trovare il PC. Le cartelle non si possono inviare.
+
+## Leggerezza
+
+Quando non succede niente il programma dorme: non ci sono controlli periodici in sottofondo e le funzioni spente non occupano risorse. Misurato su un PC con schermo a 144 Hz:
+
+| | |
+|:--|:--|
+| CPU a riposo | meno dell'1% di un core |
+| Memoria | da 40 a 75 MB circa |
+| Animazioni | un fotogramma ogni 6,9 ms, cioè 144 al secondo |
+
+Mentre guardi un video consuma di più, perché si accende il motore del browser. Si spegne del tutto quando chiudi il player.
+
+## Privacy
+
+Notch non raccoglie dati e non richiede un account. Usa la rete solo per i video di YouTube che apri tu e per lo scambio con il telefono. Impostazioni, elenco dei file e appunti fissati restano sul PC, in `%LOCALAPPDATA%\Notch`; gli appunti non fissati spariscono alla chiusura.
+
+## Compilare dal codice
+
+Servono [Rust](https://rustup.rs) e gli strumenti C++ di Visual Studio con il Windows SDK.
+
+```powershell
+git clone https://github.com/Leozz18/notch
+cd notch
+cargo build --release
+```
+
+Il programma è in `target\release\notch.exe`. `cargo test` esegue i test, e `notch.exe --demo --pin` apre una prova con dati finti.
+
+<details>
+<summary>Com'è organizzato il codice</summary>
+
+| File | Compito |
+|:--|:--|
+| `main.rs`, `app.rs` | finestra, stato e disegno del notch |
+| `gfx.rs`, `dots.rs`, `anim.rs` | Direct2D, caratteri a punti, molle |
+| `media.rs`, `audio.rs`, `buds.rs` | musica, volume, cuffie |
+| `files.rs`, `clip.rs`, `link.rs` | trascinamento, appunti, riconoscimento dei link |
+| `video.rs`, `video.html` | player di YouTube |
+| `quick.rs`, `radar.rs`, `share.rs` | protocollo Quick Share, ricerca dei telefoni, scambi |
+| `crypto.rs`, `proto.rs` | cifratura con le funzioni di Windows, messaggi |
+| `panel.rs`, `settings.rs` | impostazioni |
+
+</details>
+
+## Ringraziamenti
+
+- [V-Notch](https://github.com/w0otdev/V-Notch), da cui è nata l'idea.
+- [NearDrop](https://github.com/grishka/NearDrop), per la descrizione pubblica del protocollo Quick Share.
+- Le librerie elencate in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+Progetto indipendente, non collegato a Nothing, CMF, Google o Microsoft. I marchi appartengono ai rispettivi proprietari.
+
+Distribuito con [licenza MIT](LICENSE).

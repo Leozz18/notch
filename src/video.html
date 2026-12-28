@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Video</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#000;user-select:none;font:600 13px "Segoe UI Variable Text","Segoe UI",sans-serif}
+#bar{height:36px;display:flex;align-items:center;gap:4px;padding:0 8px 0 16px;background:var(--bg);color:var(--fg);cursor:grab;touch-action:none}
+#bar:active{cursor:grabbing}
+#title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#player,#box{width:100%;height:calc(100% - 36px);border:0;display:block}
+#box>*{width:100%;height:100%}
+button{width:30px;height:26px;border:0;border-radius:13px;background:none;color:inherit;display:grid;place-items:center;cursor:pointer}
+button:hover{background:var(--sf)}
+button.on{background:var(--fg);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac)}
+svg{fill:currentColor;display:block}
+input{width:70px;accent-color:var(--fg);margin-right:6px}
+#grip{position:fixed;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none}
+:fullscreen #bar{display:none}
+</style>
+</head>
+<body>
+<div id="bar">
+<span id="title">Video</span>
+<input id="alpha" type="range" min="30" max="100" value="100" aria-label="Opacità" title="Opacità">
+<button id="pin" class="on" aria-pressed="true" title="Sempre sopra le altre finestre" aria-label="Sempre sopra le altre finestre"></button>
+<button id="mini" title="Riduci nel notch" aria-label="Riduci nel notch"></button>
+<button id="close" title="Chiudi" aria-label="Chiudi"></button>
+</div>
+<div id="box"><div id="player"></div></div>
+<div id="grip"></div>
+<script>
+const q = new URLSearchParams(location.search), $ = i => document.getElementById(i);
+const say = m => chrome.webview.postMessage(m);
+for (const k of ['bg', 'fg', 'sf', 'ac']) document.documentElement.style.setProperty('--' + k, '#' + q.get(k));
+const icon = (id, rows) => {
+  let c = '';
+  rows.split('/').forEach((r, y) => [...r].forEach((h, x) => { if (h === '#') c += `<circle cx="${(x + .5) * 2.4}" cy="${(y + .5) * 2.4}" r="1.05"/>`; }));
+  $(id).innerHTML = `<svg width="12" height="15">${c}</svg>`;
+};
+icon('pin', '.###./.###./.###./#####/..#../..#..');
+icon('mini', '...../...../...../...../#####');
+icon('close', '#...#/.#.#./..#../.#.#./#...#');
+
+// La finestra segue il mouse finché il tasto resta premuto, anche fuori dai suoi bordi.
+const follow = (el, start) => {
+  let on = false;
+  el.onpointerdown = e => { if (e.button !== 0 || e.target.closest('button,input')) return; on = true; el.setPointerCapture(e.pointerId); say(start); };
+  el.onpointermove = () => { if (on) say('move'); };
+  el.onlostpointercapture = () => { if (on) { on = false; say('drop'); } };
+};
+follow($('bar'), 'drag');
+follow($('grip'), 'size');
+$('alpha').oninput = e => say('alpha:' + e.target.value);
+$('mini').onclick = () => say('mini');
+$('close').onclick = () => say('close');
+$('pin').onclick = () => { const on = $('pin').classList.toggle('on'); $('pin').setAttribute('aria-pressed', on); say('pin:' + (on ? 1 : 0)); };
+
+// La barra compare solo con il mouse sopra; all'inizio resta qualche istante.
+let timer, shown = true;
+const hover = on => { clearTimeout(timer); if (on) { if (!shown) { shown = true; say('hover:1'); } } else timer = setTimeout(() => { shown = false; say('hover:0'); }, 350); };
+document.documentElement.addEventListener('mouseenter', () => hover(true));
+document.documentElement.addEventListener('mouseleave', () => hover(false));
+setTimeout(() => { if (!document.documentElement.matches(':hover')) hover(false); }, 2500);
+
+let player;
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player('player', {
+    videoId: q.get('v'),
+    playerVars: { autoplay: 1, start: +q.get('t') || 0, playsinline: 1, rel: 0, origin: location.origin },
+    events: {
+      onStateChange: () => { const t = player.getVideoData?.().title; if (t && t !== $('title').textContent) { $('title').textContent = t; say('title:' + t); } },
+      onError: e => say('error:' + e.data)
+    }
+  });
+};
+const s = document.createElement('script');
+s.src = 'https://www.youtube.com/iframe_api';
+s.onerror = () => say('error:0');
+document.head.append(s);
+</script>
+</body>
+</html>
