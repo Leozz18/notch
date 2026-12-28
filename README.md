@@ -21,6 +21,13 @@ Notch è una piccola barra in cima allo schermo. Mostra il brano in riproduzione
 
 <!-- VIDEO PRINCIPALE: incolla qui sotto, su una riga da solo, il link del video -->
 
+
+
+https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
+
+
+
+
 ## Funzioni
 
 <table>
