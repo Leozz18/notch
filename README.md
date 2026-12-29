@@ -40,7 +40,7 @@ https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
     <td><img src="assets/appunti.png" alt="Scheda Appunti"><br><b>Appunti</b><br>Le ultime 30 cose copiate, con la possibilità di fissarle. Ciò che i gestori di password segnano come riservato non viene conservato.</td>
   </tr>
   <tr>
-    <td><img src="assets/timer.png" alt="Scheda Timer"><br><b>Timer</b><br>Un conto alla rovescia a matrice di punti.</td>
+    <td><img src="assets/timer.png" alt="Scheda Timer"><br><b>Timer</b><br>Fino a cinque insieme, ognuno con il suo colore e, se vuoi, un nome. Da 5 secondi a 3 ore, alla fine suona.</td>
     <td><img src="assets/cuffie.png" alt="Scheda Cuffie"><br><b>Cuffie CMF</b><br>Batteria, riduzione del rumore e trasparenza, senza aprire il telefono. Provato con le CMF Buds.</td>
   </tr>
 </table>
@@ -49,13 +49,18 @@ https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
 
 **Aspetto.** Quattro temi, cinque colori, tre dimensioni e tre posizioni. Le funzioni che non usi si possono spegnere.
 
+**Lingua.** Italiano o inglese: la scegli al primo avvio e puoi cambiarla quando vuoi nelle impostazioni.
+
+<p align="center"><img src="assets/lingua.png" width="480" alt="Scelta della lingua al primo avvio"></p>
+
 <p align="center"><img src="assets/impostazioni.png" width="620" alt="Finestra delle impostazioni"></p>
 
 ## Installazione
 
 1. Scarica [`Notch.exe`](https://github.com/Leozz18/notch/releases/latest/download/Notch.exe) e mettilo in una cartella a tua scelta.
 2. Aprilo. Se Windows mostra un avviso, scegli **Ulteriori informazioni → Esegui comunque**: compare perché il programma non ha una firma digitale a pagamento.
-3. Se Windows chiede il permesso di usare la rete, consentilo: serve solo a ricevere file dal telefono.
+3. Scegli la lingua.
+4. Se Windows chiede il permesso di usare la rete, consentilo: serve solo a ricevere file dal telefono.
 
 Clic con il tasto destro sul notch per aprire le impostazioni o chiuderlo. Per rimuoverlo, disattiva l'avvio automatico se l'avevi acceso, chiudilo, poi elimina il file e la cartella `%LOCALAPPDATA%\Notch`.
 
@@ -113,7 +118,8 @@ Il programma è in `target\release\notch.exe`. `cargo test` esegue i test, e `no
 | `video.rs`, `video.html` | player di YouTube |
 | `quick.rs`, `radar.rs`, `share.rs` | protocollo Quick Share, ricerca dei telefoni, scambi |
 | `crypto.rs`, `proto.rs` | cifratura con le funzioni di Windows, messaggi |
-| `panel.rs`, `settings.rs` | impostazioni |
+| `timer.rs`, `chime.rs` | conto alla rovescia, suono |
+| `panel.rs`, `settings.rs`, `lang.rs` | impostazioni, lingue |
 
 </details>
 

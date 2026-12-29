@@ -3,6 +3,7 @@
 //! Scritto a partire dalla descrizione pubblica del protocollo (NearDrop, UKEY2).
 //! Tutto ciò che arriva è trattato come non affidabile finché non è verificato.
 
+use crate::lang::tr;
 use crate::crypto::{self, Aes, Pair, Point};
 use crate::files::{Item, Kind};
 use crate::proto::{Fields, Msg, base64};
@@ -60,14 +61,14 @@ pub enum End {
 impl End {
     pub fn text(self) -> &'static str {
         match self {
-            End::Lost => "Collegamento interrotto",
-            End::Protocol(_) => "Dispositivo non compatibile",
-            End::Refused => "Invio rifiutato",
-            End::Cancelled => "Scambio annullato",
-            End::NoSpace => "Spazio insufficiente",
-            End::Unsupported => "Contenuto non supportato",
-            End::TimedOut => "Nessuna risposta",
-            End::Disk => "File non leggibile",
+            End::Lost => tr(["Collegamento interrotto", "Connection lost"]),
+            End::Protocol(_) => tr(["Dispositivo non compatibile", "Device not supported"]),
+            End::Refused => tr(["Invio rifiutato", "Transfer declined"]),
+            End::Cancelled => tr(["Scambio annullato", "Transfer cancelled"]),
+            End::NoSpace => tr(["Spazio insufficiente", "Not enough space"]),
+            End::Unsupported => tr(["Contenuto non supportato", "Content not supported"]),
+            End::TimedOut => tr(["Nessuna risposta", "No response"]),
+            End::Disk => tr(["File non leggibile", "Can't read the file"]),
         }
     }
 }
@@ -193,7 +194,7 @@ impl Qr {
     pub fn matches(&self, i: &Info) -> Option<String> {
         let v = i.qr.as_ref()?;
         if crypto::same(v, &self.token) {
-            return Some(i.name.clone().unwrap_or_else(|| "Telefono".into()));
+            return Some(i.name.clone().unwrap_or_else(|| tr(["Telefono", "Phone"]).into()));
         }
         let (iv, data) = v.split_at_checked(12)?;
         let name = crypto::open_gcm(&self.name_key, iv, &self.token, data)?;
@@ -673,11 +674,11 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 fn describe(kinds: &[u64], texts: &[u64]) -> String {
     let all = |k: u64| !kinds.is_empty() && kinds.iter().all(|x| *x == k);
     match kinds.len() {
-        0 if texts.contains(&2) => "Un link".into(),
-        0 => "Un testo".into(),
-        n if all(1) => plural(n, "foto", "foto"),
-        n if all(2) => plural(n, "video", "video"),
-        n => plural(n, "file", "file"),
+        0 if texts.contains(&2) => tr(["Un link", "A link"]).into(),
+        0 => tr(["Un testo", "Some text"]).into(),
+        n if all(1) => plural(n, tr(["foto", "photo"]), tr(["foto", "photos"])),
+        n if all(2) => plural(n, "video", tr(["video", "videos"])),
+        n => plural(n, "file", tr(["file", "files"])),
     }
 }
 
@@ -1116,7 +1117,7 @@ mod tests {
             send_link(s, &what)
         } else {
             let item = Item::new(what.into()).unwrap();
-            send(s, &Me::new("Telefono di prova"), &[item], None, &|n| {
+            send(s, &Me::new(&std::env::var("NOTCH_NOME").unwrap_or("Telefono di prova".into())), &[item], None, &|n| {
                 if let News::Waiting { code, .. } = n {
                     println!("codice {code}");
                 }

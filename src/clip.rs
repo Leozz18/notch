@@ -3,6 +3,7 @@
 //! Windows avvisa quando qualcosa viene copiato; la lettura avviene su un altro
 //! thread, così un programma lento a rispondere non blocca il notch.
 
+use crate::lang::tr;
 use crate::{Event, Ui, files, link, settings};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -57,28 +58,36 @@ fn days(y: i64, m: i64, d: i64) -> i64 {
 
 pub fn ago(at: Stamp, now: Stamp) -> String {
     match now.0 - at.0 {
-        0 if at == now => "ora".into(),
+        0 if at == now => tr(["ora", "now"]).into(),
         0 => format!("{:02}:{:02}", at.1, at.2),
-        1 => "ieri".into(),
-        n => format!("{n} giorni"),
+        1 => tr(["ieri", "yesterday"]).into(),
+        n => format!("{n} {}", tr(["giorni", "days"])),
+    }
+}
+
+fn label(data: &Data) -> String {
+    match data {
+        Data::Text(t) => {
+            let line = t.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
+            let line = if link::is_url(line) { line.split_once("://").map_or(line, |l| l.1) } else { line };
+            line.strip_prefix("www.").unwrap_or(line).chars().take(120).collect()
+        }
+        Data::Image { w, h, .. } => format!("{}, {w} × {h}", tr(["Immagine", "Image"])),
+        Data::Files(f) => {
+            let first = f.first().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy();
+            if f.len() > 1 { format!("{first} {} {}", tr(["e altri", "and"]), f.len() - 1) + tr(["", " more"]) } else { first.into_owned() }
+        }
     }
 }
 
 impl Clip {
+    /// Riscrive il nome dopo un cambio di lingua.
+    pub fn relabel(&mut self) {
+        self.label = label(&self.data);
+    }
+
     pub fn new(data: Data, at: Stamp) -> Self {
-        let label = match &data {
-            Data::Text(t) => {
-                let line = t.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
-                let line = if link::is_url(line) { line.split_once("://").map_or(line, |l| l.1) } else { line };
-                line.strip_prefix("www.").unwrap_or(line).chars().take(120).collect()
-            }
-            Data::Image { w, h, .. } => format!("Immagine, {w} × {h}"),
-            Data::Files(f) => {
-                let first = f.first().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy();
-                if f.len() > 1 { format!("{first} e altri {}", f.len() - 1) } else { first.into_owned() }
-            }
-        };
-        Self { data, label, at, pinned: false }
+        Self { label: label(&data), data, at, pinned: false }
     }
 
     pub fn text(&self) -> Option<&str> {

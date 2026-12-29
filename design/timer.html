@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Timer: prototipo</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;background:#d9dade radial-gradient(#c4c5cb 1.1px,transparent 1.4px) 0 0/14px 14px;font:400 14px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#1c1d20;display:flex;flex-direction:column;align-items:center;padding:8px 12px 28px}
+canvas{display:block;width:520px;max-width:100%;touch-action:none;user-select:none}
+ul{list-style:none;padding:0;width:480px;max-width:100%;display:grid;gap:4px;margin-top:8px}
+b{font-weight:600}
+</style>
+</head>
+<body>
+<canvas id="c" width="520" height="260" aria-label="Prototipo del timer"></canvas>
+<ul>
+<li><b>Trascina la fila di punti</b> per scegliere i minuti, da 1 a 180. Va bene anche la rotella.</li>
+<li><b>Rotella su minuti o secondi</b> per cambiare solo quelli. Vanno anche le frecce.</li>
+<li><b>Tocca un tempo pronto</b> e i punti scorrono fin lì.</li>
+<li><b>Avvia</b>: la scelta sparisce e resta il conto.</li>
+</ul>
+<script>
+const cv = document.getElementById('c'), g = cv.getContext('2d'), W = 520, H = 260;
+const FG = '#fff', MUTED = '#8b8c91', SURF = '#1c1c1d', RAISED = '#2b2b2d', ACC = '#d71921';
+const GLYPH = { 0: '01110100011000110001100011000101110', 1: '00100011000010000100001000010001110', 2: '01110100010000100110010001000011111', 3: '01110100010000100110000011000101110', 4: '00010001100101010010111110001000010', 5: '11111100001111000001000011000101110', 6: '01110100001000011110100011000101110', 7: '11111000010001000100001000100001000', 8: '01110100011000101110100011000101110', 9: '01110100011000101111000010000101110' };
+const TABS = [['Cuffie', 54], ['Musica', 60], ['File', 42], ['Appunti', 68], ['Timer', 52]];
+const PRESETS = [5, 10, 15, 25, 45, 60], STEP = 11, MID = 240, RULE = 150, MAX = 180 * 60;
+
+// Le stesse molle del notch.
+class Spring {
+  constructor(x) { this.x = this.to = x; this.v = 0; }
+  step(dt, k = 320, d = 30) {
+    const n = Math.ceil(dt / .002), h = dt / n;
+    for (let i = 0; i < n; i++) { this.v += (k * (this.to - this.x) - d * this.v) * h; this.x += this.v * h; }
+    if (Math.abs(this.to - this.x) < .001 && Math.abs(this.v) < .02) { this.x = this.to; this.v = 0; }
+  }
+}
+let length = 25 * 60, left = null, end = null; // left: tempo rimasto; end: quando finisce
+const rule = new Spring(25), high = new Spring(228), pick = new Spring(1), pill = new Spring(3), lit = new Spring(1);
+const focus = [new Spring(0), new Spring(0)], cells = new Map();
+let mouse = [-1, -1], drag = null, glide = 0;
+
+const picking = () => left === null && end === null;
+const now = () => performance.now() / 1000;
+const remaining = () => end !== null ? Math.max(0, end - now()) : left ?? length;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const inside = (r, [x, y] = mouse) => x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
+const RESET = [295, 72, 80, 40], START = [383, 72, 81, 40], RULER = [16, 130, 448, 48];
+const chip = i => [16 + i * 76, 186, 68, 28];
+const shown = () => { const s = Math.ceil(remaining() - 1e-6); return [String(Math.floor(s / 60)).padStart(2, '0'), String(s % 60).padStart(2, '0')]; };
+const P = 6.4, minW = () => shown()[0].length * 6 * P;
+const part = i => i ? [22 + minW() + 2 * P - 4, 54, 11 * P + 8, 76] : [16, 54, minW() + 4, 76];
+
+function set(s) { length = clamp(Math.round(s), 5, MAX); rule.to = length / 60; }
+function nudge(i, d) {
+  glide = 0;
+  if (!i) return set(clamp(length + d * 60, 60 + length % 60, MAX));
+  set(d > 0 ? Math.floor(length / 5) * 5 + 5 : Math.ceil(length / 5) * 5 - 5);
+}
+function toggle() {
+  if (end !== null) { left = remaining(); end = null; }
+  else { end = now() + remaining(); left = null; }
+}
+
+const dot = (x, y, d, c, a = 1) => { if (d < .2 || a < .01) return; g.globalAlpha = a; g.fillStyle = c; g.beginPath(); g.arc(x, y, d / 2, 0, 7); g.fill(); g.globalAlpha = 1; };
+const box = (x, y, w, h, r, c, a = 1) => { g.globalAlpha = a; g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.globalAlpha = 1; };
+const text = (s, x, y, c, size, bold, a = 1, align = 'center') => { g.globalAlpha = a; g.fillStyle = c; g.font = `${bold ? 600 : 400} ${size}px "Segoe UI Variable Text","Segoe UI",sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y); g.globalAlpha = 1; };
+const mix = (a, b, t) => { const v = Math.round(a + (b - a) * clamp(t, 0, 1)); return `rgb(${v},${v},${v})`; };
+
+// Ogni punto della cifra cresce o si spegne: il numero si trasforma, non scatta.
+function digits(s, x, cy, p, key, dt, light = 1) {
+  [...s].forEach((ch, k) => {
+    for (let i = 0; i < 35; i++) {
+      const id = `${key}${s.length - k}.${i}`, want = +(GLYPH[ch][i]);
+      let v = cells.get(id) ?? want;
+      v += (want - v) * (1 - Math.exp(-dt * 26));
+      cells.set(id, v);
+      dot(x + (k * 6 + i % 5 + .5) * p, cy + (Math.floor(i / 5) - 3) * p, p * .86 * v, FG, light);
+    }
+  });
+}
+
+function draw(dt) {
+  const k = cv.width / W;
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, W, H);
+  g.translate(20, 8);
+  g.save();
+  g.beginPath(); g.roundRect(0, 0, 480, high.x, 28); g.fillStyle = '#000'; g.fill(); g.clip();
+  let x = 16;
+  for (const [n, w] of TABS) { const on = n === 'Timer'; if (on) box(x, 14, w, 26, 13, SURF); text(n, x + w / 2, 27.5, on ? FG : MUTED, 12, true); x += w + 3; }
+  [4, 1, 3].forEach((kn, r) => { for (let i = 0; i < 6; i++) dot(371 + i * 2.8, 22.4 + r * 4.6, i === kn ? 4.4 : 1.8, i === kn ? FG : MUTED); });
+  const d = new Date(); digits(String(d.getHours()).padStart(2, '0'), 411, 27, 2.1, 'h', dt); digits(String(d.getMinutes()).padStart(2, '0'), 440.5, 27, 2.1, 'm', dt); dot(437.3, 24.9, 1.8, FG); dot(437.3, 29.1, 1.8, FG);
+
+  const [mm, ss] = shown(), a = clamp(pick.x, 0, 1), f0 = focus[0].x, f1 = focus[1].x;
+  digits(mm, 22, 92, P, 'M', dt, 1 - .55 * f1);
+  const cx = 22 + minW() + P / 2;
+  dot(cx, 92 - P, P * .86, FG, 1 - .55 * Math.max(f0, f1)); dot(cx, 92 + P, P * .86, FG, 1 - .55 * Math.max(f0, f1));
+  digits(ss, 22 + minW() + 2 * P, 92, P, 'S', dt, 1 - .55 * f0);
+  // Frecce a punti sopra e sotto la parte che si sta cambiando.
+  [[f0, 22, minW() - P], [f1, 22 + minW() + 2 * P, 11 * P]].forEach(([f, l, w]) => {
+    for (const s of [-1, 1]) for (let i = -2; i <= 2; i++) dot(l + w / 2 + i * 3.4, 92 + s * (36 - Math.abs(i) * 2.6 - (1 - f) * 6), 2.8, inside([l, s < 0 ? 48 : 116, w, 20]) ? FG : MUTED, f * a);
+  });
+
+  const over = r => inside(r);
+  box(...RESET, 20, over(RESET) ? RAISED : SURF); text('Azzera', 335, 92.5, FG, 13, true);
+  box(...START, 20, over(START) ? '#d6d6d8' : FG); text(end !== null ? 'Pausa' : 'Avvia', 423.5, 92.5, '#000', 13, true);
+
+  if (a > .01) {
+    const first = Math.max(0, Math.floor(rule.x - 22)), last = Math.min(180, Math.ceil(rule.x + 22));
+    for (let m = first; m <= last; m++) {
+      const off = m - rule.x, px = MID + off * STEP, five = m % 5 === 0;
+      const fade = clamp((224 - Math.abs(px - MID)) / 70, 0, 1) * a, near = Math.exp(-off * off / 5);
+      const size = (five ? 5 : 3) + near * 4.4;
+      dot(px, RULE - near * 0, size, mix(five ? 170 : 92, 255, near), fade);
+      if (five) text(m, px, RULE + 19, mix(120, 255, near), 11, near > .5, fade);
+    }
+    // Il segno rosso resta fermo: sono i minuti a passargli sotto.
+    dot(MID, RULE - 15, 6, ACC, a);
+    const at = clamp(pill.x, 0, 5), r = chip(0);
+    PRESETS.forEach((_, i) => { const c = chip(i); box(...c, 14, over(c) ? RAISED : SURF, a); });
+    box(16 + at * 76, r[1], r[2], r[3], 14, FG, a * clamp(lit.x, 0, 1));
+    PRESETS.forEach((m, i) => { const near = clamp(1 - Math.abs(at - i), 0, 1) * lit.x; text(`${m} min`, chip(i)[0] + 34, 200.5, mix(255, 0, near), 12, true, a); });
+  }
+  if (a < .99) {
+    const on = Math.ceil(remaining() / length * 50);
+    for (let i = 0; i < 50; i++) dot(18.5 + i * 9.04, 138, 5, i < on ? FG : '#3a3a3c', 1 - a);
+  }
+  g.restore();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+let before = now();
+function frame() {
+  const t = now(), dt = Math.min(.034, t - before); before = t;
+  if (end !== null && t >= end) { end = null; left = null; }
+  if (drag?.ruler) { /* segue il mouse */ }
+  else if (Math.abs(glide) > 2) { // Lancio: rallenta e si ferma su un minuto intero.
+    rule.x = clamp(rule.x + glide * dt, 1, 180); glide *= Math.exp(-dt * 5);
+    if (rule.x <= 1 || rule.x >= 180) glide = 0;
+    length = Math.round(rule.x) * 60; rule.to = length / 60; rule.v = glide;
+  } else { glide = 0; rule.step(dt, 260, 28); }
+  pick.to = +picking(); high.to = picking() ? 228 : 160;
+  const i = PRESETS.indexOf(length / 60);
+  if (i >= 0) { if (lit.x < .05) pill.x = i; pill.to = i; }
+  lit.to = +(i >= 0);
+  focus.forEach((f, n) => f.to = +(picking() && !drag && inside(part(n))));
+  [pick, high, pill, lit, ...focus].forEach(s => s.step(dt));
+  draw(dt);
+  cv.style.cursor = drag?.ruler ? 'grabbing' : picking() && inside(RULER) ? 'grab' : inside(RESET) || inside(START) || picking() && (PRESETS.some((_, i) => inside(chip(i))) || inside(part(0)) || inside(part(1))) ? 'pointer' : 'default';
+  requestAnimationFrame(frame);
+}
+const at = e => { const r = cv.getBoundingClientRect(), k = W / r.width; return [(e.clientX - r.left) * k - 20, (e.clientY - r.top) * k - 8]; };
+cv.onpointerdown = e => {
+  mouse = at(e);
+  if (inside(RESET)) { end = left = null; return; }
+  if (inside(START)) return toggle();
+  if (!picking()) return;
+  const c = PRESETS.findIndex((_, i) => inside(chip(i)));
+  if (c >= 0) { glide = 0; return set(PRESETS[c] * 60); }
+  if (inside(RULER)) { glide = 0; cv.setPointerCapture(e.pointerId); drag = { ruler: true, x: mouse[0], from: rule.x, moved: false, trail: [[now(), rule.x]] }; return; }
+  for (const i of [0, 1]) if (inside(part(i))) nudge(i, mouse[1] < 92 ? 1 : -1);
+};
+cv.onpointermove = e => {
+  mouse = at(e);
+  if (!drag) return;
+  const dx = mouse[0] - drag.x;
+  drag.moved ||= Math.abs(dx) > 3;
+  if (!drag.moved) return;
+  rule.x = clamp(drag.from - dx / STEP, 1, 180); rule.v = 0;
+  length = Math.round(rule.x) * 60; rule.to = length / 60;
+  drag.trail = [...drag.trail.filter(p => now() - p[0] < .08), [now(), rule.x]];
+};
+cv.onpointerup = () => {
+  if (!drag) return;
+  if (!drag.moved) set(clamp(Math.round(rule.x + (mouse[0] - MID) / STEP), 1, 180) * 60);
+  else { const a = drag.trail[0], dt = now() - a[0]; glide = dt > .01 ? clamp((rule.x - a[1]) / dt, -120, 120) : 0; }
+  drag = null;
+};
+cv.onpointerleave = () => { if (!drag) mouse = [-1, -1]; };
+cv.addEventListener('wheel', e => { e.preventDefault(); if (picking()) nudge(+inside(part(1)), e.deltaY < 0 ? 1 : -1); }, { passive: false });
+const fit = () => { const k = cv.getBoundingClientRect().width / W * devicePixelRatio; cv.width = W * k; cv.height = H * k; };
+addEventListener('resize', fit); fit(); frame();
+</script>
+</body>
+</html>

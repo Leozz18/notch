@@ -34,6 +34,10 @@ input{width:70px;accent-color:var(--fg);margin-right:6px}
 <div id="grip"></div>
 <script>
 const q = new URLSearchParams(location.search), $ = i => document.getElementById(i);
+if (q.get('l') === '1') {
+  document.documentElement.lang = 'en';
+  for (const [id, t] of [['alpha', 'Opacity'], ['pin', 'Always on top'], ['mini', 'Minimize to the notch'], ['close', 'Close']]) { $(id).title = t; $(id).ariaLabel = t; }
+}
 const say = m => chrome.webview.postMessage(m);
 for (const k of ['bg', 'fg', 'sf', 'ac']) document.documentElement.style.setProperty('--' + k, '#' + q.get(k));
 const icon = (id, rows) => {

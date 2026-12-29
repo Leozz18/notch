@@ -72,7 +72,7 @@ fn height(w: i32, scale: f32) -> i32 {
 }
 
 fn address(v: &Video, colors: &str) -> String {
-    format!("https://{HOST}/video.html?v={}&t={}&{colors}", v.id, v.start)
+    format!("https://{HOST}/video.html?v={}&t={}&l={}&{colors}", v.id, v.start, crate::lang::now())
 }
 
 /// Taglia gli angoli e, a mouse lontano, toglie la barra senza spostare il video.
@@ -202,7 +202,7 @@ fn message(text: &str) {
             }
             "close" => _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)),
             // L'autore vieta la riproduzione fuori da YouTube, o la rete non risponde.
-            "error" => fail("Aperto nel browser"),
+            "error" => fail(crate::lang::tr(["Aperto nel browser", "Opened in the browser"])),
             _ => {}
         }
     }
@@ -242,14 +242,14 @@ fn start_engine(hwnd: HWND) -> Result<()> {
                     attach(hwnd, c, &HSTRING::from(page.as_path()))
                 });
                 if done.is_err() {
-                    fail("Aperto nel browser");
+                    fail(crate::lang::tr(["Aperto nel browser", "Opened in the browser"]));
                 }
                 Ok(())
             }));
             unsafe { env.CreateCoreWebView2Controller(hwnd, &ready) }
         });
         if made.is_err() {
-            fail("Aperto nel browser");
+            fail(crate::lang::tr(["Aperto nel browser", "Opened in the browser"]));
         }
         Ok(())
     }));
@@ -329,7 +329,7 @@ fn attach(hwnd: HWND, control: ICoreWebView2Controller, page: &HSTRING) -> Resul
                 if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
                     || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
                 {
-                    fail("Aperto nel browser");
+                    fail(crate::lang::tr(["Aperto nel browser", "Opened in the browser"]));
                 }
                 Ok(())
             })),
@@ -477,7 +477,7 @@ pub fn open(video: Video, saved: Option<[i32; 3]>, colors: Palette) {
     if create(video.clone(), saved, colors).is_err() {
         close();
         browse(&video.url());
-        crate::notice("Aperto nel browser");
+        crate::notice(crate::lang::tr(["Aperto nel browser", "Opened in the browser"]));
     }
 }
 
@@ -572,6 +572,6 @@ mod tests {
         assert_eq!(height(480, 1.0), 306);
         assert_eq!(height(800, 1.25), 495);
         let v = Video { id: "jNQXAC9IVRw".into(), start: 5 };
-        assert_eq!(address(&v, "bg=000000"), "https://notch.example/video.html?v=jNQXAC9IVRw&t=5&bg=000000");
+        assert_eq!(address(&v, "bg=000000"), "https://notch.example/video.html?v=jNQXAC9IVRw&t=5&l=0&bg=000000");
     }
 }

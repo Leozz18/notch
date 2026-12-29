@@ -3,6 +3,7 @@
 use crate::anim::Spring;
 use crate::app::I_CLOSE;
 use crate::gfx::*;
+use crate::lang::{self, Text, tr};
 use crate::settings::{self, ACCENTS, Settings};
 use std::cell::RefCell;
 use std::time::Instant;
@@ -15,34 +16,35 @@ use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{Result, w};
+use windows::core::{HSTRING, Result, w};
 
 const SIZE: (f32, f32) = (760.0, 420.0);
 const LEFT: f32 = 204.0;
 const RIGHT: f32 = 732.0;
-const SECTIONS: [&str; 3] = ["Aspetto", "Funzioni", "Telefono"];
-const THEMES: [&str; 4] = ["Nero", "Grafite", "Chiaro", "Come Windows"];
-const FEATURES: [(&str, &str); 7] = [
-    ("Cuffie", "Batteria e controllo del rumore"),
-    ("Musica", "Brano in riproduzione e volume"),
-    ("File", "Ripiano per trascinare i file"),
-    ("Appunti", "Ultimi 30 elementi copiati"),
-    ("Video", "Player sopra le altre finestre"),
-    ("Timer", "Conto alla rovescia"),
-    ("Avvio con Windows", "Si apre da solo quando accendi il PC"),
+const SECTIONS: [Text; 3] = [["Aspetto", "Appearance"], ["Funzioni", "Features"], ["Telefono", "Phone"]];
+const THEMES: [Text; 4] = [["Nero", "Black"], ["Grafite", "Graphite"], ["Chiaro", "Light"], ["Come Windows", "Match Windows"]];
+const FEATURES: [(Text, Text); 7] = [
+    (["Cuffie", "Earbuds"], ["Batteria e controllo del rumore", "Battery and noise control"]),
+    (["Musica", "Music"], ["Brano in riproduzione e volume", "Current track and volume"]),
+    (["File", "Files"], ["Ripiano per trascinare i file", "A shelf for dragging files"]),
+    (["Appunti", "Clipboard"], ["Ultimi 30 elementi copiati", "Last 30 copied items"]),
+    (["Video", "Video"], ["Player sopra le altre finestre", "Player on top of other windows"]),
+    (["Timer", "Timer"], ["Conto alla rovescia", "Countdown"]),
+    (["Avvio con Windows", "Start with Windows"], ["Si apre da solo quando accendi il PC", "Opens by itself when you turn on the PC"]),
 ];
 /// Scelte in fila: nome, posizione verticale, larghezza di una cella, voci.
-const CHOICES: [(&str, f32, f32, &[&str]); 4] = [
-    ("Dimensione", 236.0, 82.0, &["Piccolo", "Medio", "Grande"]),
-    ("Posizione", 288.0, 82.0, &["Sinistra", "Centro", "Destra"]),
-    ("Apertura", 340.0, 104.0, &["Con un clic", "Al passaggio"]),
-    ("Chi può trovarmi", 72.0, 82.0, &["Sempre", "10 minuti", "Mai"]),
+const CHOICES: [(Text, f32, f32, &[Text]); 5] = [
+    (["Dimensione", "Size"], 228.0, 82.0, &[["Piccolo", "Small"], ["Medio", "Medium"], ["Grande", "Large"]]),
+    (["Posizione", "Position"], 274.0, 82.0, &[["Sinistra", "Left"], ["Centro", "Center"], ["Destra", "Right"]]),
+    (["Apertura", "Opens"], 320.0, 104.0, &[["Con un clic", "On click"], ["Al passaggio", "On hover"]]),
+    (["Chi può trovarmi", "Who can find me"], 72.0, 82.0, &[["Sempre", "Always"], ["10 minuti", "10 minutes"], ["Mai", "Never"]]),
+    (["Lingua", "Language"], 366.0, 82.0, &[[lang::NAMES[0]; 2], [lang::NAMES[1]; 2]]),
 ];
 /// Interruttori della sezione Telefono: riga, nome, spiegazione.
-const PHONE: [(usize, &str, &str); 3] = [
-    (0, "Ricevi dal telefono", "Usa Quick Share, già presente su Android"),
-    (2, "Chiedi conferma", "Se la spegni, accetta da chiunque nella tua rete"),
-    (3, "Link ricevuti", "Se è un video, propone di guardarlo"),
+const PHONE: [(usize, Text, Text); 3] = [
+    (0, ["Ricevi dal telefono", "Receive from phone"], ["Usa Quick Share, già presente su Android", "Uses Quick Share, built into Android"]),
+    (2, ["Chiedi conferma", "Ask first"], ["Se la spegni, accetta da chiunque nella tua rete", "If off, accepts from anyone on your network"]),
+    (3, ["Link ricevuti", "Received links"], ["Se è un video, propone di guardarlo", "If it is a video, offers to play it"]),
 ];
 const FOLDER: Rect = rect(RIGHT - 84.0, 221.0, 84.0, 34.0);
 
@@ -66,8 +68,8 @@ struct Panel {
     hover: Option<Act>,
     focus: Option<usize>,
     tracking: bool,
-    /// Quattro scelte, poi sette interruttori delle funzioni e tre del telefono.
-    knobs: [Spring; 14],
+    /// Cinque scelte, poi sette interruttori delle funzioni e tre del telefono.
+    knobs: [Spring; 15],
     dirty: bool,
     last: Option<Instant>,
 }
@@ -113,7 +115,7 @@ fn controls(section: usize) -> Vec<(Rect, Act)> {
     } else if section == 1 {
         v.extend((0..FEATURES.len()).map(|i| (rect(LEFT, row(i), RIGHT - LEFT, 44.0), Act::Toggle(i))));
     } else {
-        let line = |(k, p): (usize, &(usize, &str, &str))| (rect(LEFT, row(p.0), RIGHT - LEFT, 44.0), Act::Toggle(7 + k));
+        let line = |(k, p): (usize, &(usize, Text, Text))| (rect(LEFT, row(p.0), RIGHT - LEFT, 44.0), Act::Toggle(7 + k));
         v.extend(PHONE.iter().enumerate().map(line));
         v.push((FOLDER, Act::Folder));
     }
@@ -128,7 +130,8 @@ fn controls(section: usize) -> Vec<(Rect, Act)> {
 impl Panel {
     fn targets(&mut self) {
         let s = &self.set;
-        for (k, v) in [s.size, s.pos, s.hover, s.seen].into_iter().enumerate() {
+        let lang = s.lang.unwrap_or_else(lang::now);
+        for (k, v) in [s.size, s.pos, s.hover, s.seen, lang].into_iter().enumerate() {
             self.knobs[k].target = v as f32;
         }
         for i in 0..10 {
@@ -137,7 +140,7 @@ impl Panel {
                 6 => self.auto,
                 _ => self.set.phone[i - 7],
             };
-            self.knobs[4 + i].target = on as u8 as f32;
+            self.knobs[5 + i].target = on as u8 as f32;
         }
         self.dirty = true;
     }
@@ -151,6 +154,7 @@ impl Panel {
             Act::Close | Act::Folder => {}
             Act::Theme(i) => self.set.theme = i,
             Act::Accent(i) => self.set.accent = i,
+            Act::Choice(4, i) => self.set.lang = Some(i),
             Act::Choice(k, i) => *[&mut self.set.size, &mut self.set.pos, &mut self.set.hover, &mut self.set.seen][k] = i,
             Act::Toggle(6) => {
                 settings::set_autostart(!self.auto);
@@ -202,7 +206,7 @@ impl Panel {
         g.fill(rect(0.0, 0.0, SIZE.0, SIZE.1), 24.0, bg());
         // Un filo di contorno: il tema scuro si distingue anche su uno sfondo scuro.
         g.stroke(rect(0.0, 0.0, SIZE.0, SIZE.1), 24.0, 1.0, false, surface());
-        g.text("Impostazioni", rect(28.0, 22.0, 150.0, 28.0), 17.0, true, Align::Left, fg());
+        g.text(tr(["Impostazioni", "Settings"]), rect(28.0, 22.0, 150.0, 28.0), 17.0, true, Align::Left, fg());
         for (r, a) in controls(self.section) {
             match a {
                 Act::Section(i) => {
@@ -210,12 +214,12 @@ impl Panel {
                         g.fill(r, 14.0, surface());
                     }
                     let c = if i == self.section { fg() } else { ink(a, muted(), fg()) };
-                    g.text(SECTIONS[i], rect(28.0, r.y, 130.0, r.h), 13.0, true, Align::Left, c);
+                    g.text(tr(SECTIONS[i]), rect(28.0, r.y, 130.0, r.h), 13.0, true, Align::Left, c);
                 }
                 Act::Close => {
                     let c = ink(a, muted(), fg());
                     g.icon(&I_CLOSE, 34.0, r.y + 18.0, 2.2, c);
-                    g.text("Chiudi", rect(48.0, r.y, 100.0, r.h), 13.0, true, Align::Left, c);
+                    g.text(tr(["Chiudi", "Close"]), rect(48.0, r.y, 100.0, r.h), 13.0, true, Align::Left, c);
                 }
                 _ => {}
             }
@@ -239,7 +243,7 @@ impl Panel {
     }
 
     fn draw_look(&self, g: &mut Gfx) {
-        g.text("Tema", rect(LEFT, 26.0, 200.0, 24.0), 14.0, true, Align::Left, fg());
+        g.text(tr(["Tema", "Theme"]), rect(LEFT, 26.0, 200.0, 24.0), 14.0, true, Align::Left, fg());
         for (i, name) in THEMES.into_iter().enumerate() {
             let r = card(i);
             let on = self.set.theme == i;
@@ -260,9 +264,9 @@ impl Panel {
             }
             let over = self.hover == Some(Act::Theme(i));
             let c = if on || over { fg() } else { muted() };
-            g.text(name, rect(r.x, r.y + 80.0, r.w, 18.0), 12.0, on, Align::Center, c);
+            g.text(tr(name), rect(r.x, r.y + 80.0, r.w, 18.0), 12.0, on, Align::Center, c);
         }
-        self.label(g, 184.0, "Colore di accento", "Spie, avvisi e batteria scarica");
+        self.label(g, 184.0, tr(["Colore di accento", "Accent color"]), tr(["Spie, avvisi e batteria scarica", "Lights, alerts and low battery"]));
         for (i, c) in ACCENTS.into_iter().enumerate() {
             let r = swatch(i);
             g.dot(r.x + 12.0, r.y + 12.0, 24.0, Color::hex(c));
@@ -270,8 +274,8 @@ impl Panel {
                 g.stroke(rect(r.x - 4.0, r.y - 4.0, 32.0, 32.0), 16.0, 2.0, false, fg());
             }
         }
-        for k in 0..3 {
-            self.label(g, CHOICES[k].1, CHOICES[k].0, "");
+        for k in [0, 1, 2, 4] {
+            self.label(g, CHOICES[k].1, tr(CHOICES[k].0), "");
             self.choice(g, k);
         }
     }
@@ -286,42 +290,42 @@ impl Panel {
             for (i, item) in items.iter().enumerate() {
                 let near = 1.0 - (at - i as f32).abs();
                 let c = fg().mix(bg(), near);
-                g.text(item, rect(r.x + i as f32 * cell, r.y, cell, r.h), 12.0, true, Align::Center, c);
+                g.text(tr(*item), rect(r.x + i as f32 * cell, r.y, cell, r.h), 12.0, true, Align::Center, c);
             }
         }
     }
 
     fn draw_features(&self, g: &mut Gfx) {
         for (i, (name, hint)) in FEATURES.into_iter().enumerate() {
-            self.label(g, row(i), name, hint);
+            self.label(g, row(i), tr(name), tr(hint));
             self.switch(g, row(i), i);
         }
-        let note = "Ciò che spegni non viene caricato e non consuma nulla.";
+        let note = tr(["Ciò che spegni non viene caricato e non consuma nulla.", "What you turn off is not loaded and uses nothing."]);
         g.text(note, rect(LEFT, 372.0, 500.0, 24.0), 12.0, false, Align::Left, muted());
     }
 
     fn switch(&self, g: &mut Gfx, y: f32, i: usize) {
         let r = rect(RIGHT - 46.0, y + 9.0, 46.0, 26.0);
-        let t = self.knobs[4 + i].x.clamp(0.0, 1.0);
+        let t = self.knobs[5 + i].x.clamp(0.0, 1.0);
         g.fill(r, 13.0, surface().mix(fg(), t));
         g.dot(r.x + 13.0 + 20.0 * t, r.y + 13.0, 18.0, muted().mix(bg(), t));
     }
 
     fn draw_phone(&self, g: &mut Gfx) {
         for (k, (line, name, hint)) in PHONE.into_iter().enumerate() {
-            self.label(g, row(line), name, hint);
+            self.label(g, row(line), tr(name), tr(hint));
             self.switch(g, row(line), 7 + k);
         }
-        self.label(g, row(1), CHOICES[3].0, "Solo dispositivi nella stessa rete");
+        self.label(g, row(1), tr(CHOICES[3].0), tr(["Solo dispositivi nella stessa rete", "Only devices on the same network"]));
         self.choice(g, 3);
         let folder = self.set.folder.clone().unwrap_or_else(crate::share::downloads);
-        self.label(g, row(4), "Salva in", &folder.to_string_lossy());
+        self.label(g, row(4), tr(["Salva in", "Save to"]), &folder.to_string_lossy());
         let c = if self.hover == Some(Act::Folder) { raised() } else { surface() };
         g.fill(FOLDER, 17.0, c);
-        g.text("Cambia", FOLDER, 12.0, true, Align::Center, fg());
+        g.text(tr(["Cambia", "Change"]), FOLDER, 12.0, true, Align::Center, fg());
         for (i, note) in [
-            "Telefono e PC devono essere collegati allo stesso router.",
-            "Se Windows chiede il permesso di usare la rete, consentilo: senza non può ricevere.",
+            tr(["Telefono e PC devono essere collegati allo stesso router.", "Phone and PC must be connected to the same router."]),
+            tr(["Se Windows chiede il permesso di usare la rete, consentilo: senza non può ricevere.", "If Windows asks for network access, allow it: Notch can't receive without it."]),
         ]
         .into_iter()
         .enumerate()
@@ -354,7 +358,7 @@ fn pick_folder(owner: HWND) -> Option<std::path::PathBuf> {
     unsafe {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
-        d.SetTitle(w!("Dove salvare i file ricevuti")).ok()?;
+        d.SetTitle(&HSTRING::from(tr(["Dove salvare i file ricevuti", "Where to save received files"]))).ok()?;
         d.Show(Some(owner)).ok()?;
         let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let s = p.to_string().ok();
@@ -499,7 +503,7 @@ pub fn open(set: Settings) -> Result<()> {
         let hwnd = CreateWindowExW(
             WS_EX_NOREDIRECTIONBITMAP | WS_EX_APPWINDOW,
             class.lpszClassName,
-            w!("Impostazioni di Notch"),
+            &HSTRING::from(tr(["Impostazioni di Notch", "Notch settings"])),
             WS_POPUP,
             r.left + (r.right - r.left - w) / 2 - if away { 20_000 } else { 0 },
             r.top + (r.bottom - r.top - h) / 2,
@@ -519,7 +523,7 @@ pub fn open(set: Settings) -> Result<()> {
             hover: None,
             focus: None,
             tracking: false,
-            knobs: [Spring::new(0.0); 14],
+            knobs: [Spring::new(0.0); 15],
             dirty: true,
             last: None,
         };

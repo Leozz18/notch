@@ -54,6 +54,11 @@ fn glyph(c: char) -> (usize, [u8; 7]) {
     }
 }
 
+/// Se il punto `i` (5 per riga, 7 righe) della cifra è acceso; oltre il 9 è vuota.
+pub fn lit(digit: u8, i: usize) -> bool {
+    digit < 10 && glyph((b'0' + digit) as char).1[i / 5] >> (4 - i % 5) & 1 == 1
+}
+
 /// Larghezza del testo in celle.
 pub fn text_cells(s: &str) -> usize {
     s.chars().map(|c| glyph(c).0 + 1).sum::<usize>().saturating_sub(1)

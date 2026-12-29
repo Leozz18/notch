@@ -59,7 +59,7 @@ pub fn human(bytes: u64) -> String {
         0..1_000 => format!("{bytes} B"),
         1_000..1_000_000 => format!("{} kB", bytes / 1_000),
         1_000_000..1_000_000_000 => format!("{} MB", bytes / 1_000_000),
-        _ => format!("{:.1} GB", bytes as f64 / 1e9).replace('.', ","),
+        _ => format!("{:.1} GB", bytes as f64 / 1e9).replace('.', crate::lang::tr([",", "."])),
     }
 }
 

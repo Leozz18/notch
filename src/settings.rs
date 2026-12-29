@@ -1,6 +1,7 @@
 //! Preferenze dell'utente, salvate in un piccolo file di testo.
 
 use crate::gfx::{Color, Palette};
+use crate::timer;
 use std::path::PathBuf;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::*;
@@ -17,6 +18,8 @@ pub const ACCENTS: [u32; 5] = [0xD71921, 0xFF6A13, 0xF2C200, 0x2FB56A, 0x3D7BFF]
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
+    /// Italiano o inglese; manca finché non si sceglie, al primo avvio.
+    pub lang: Option<usize>,
     /// Nero, grafite, chiaro, come Windows.
     pub theme: usize,
     pub accent: usize,
@@ -35,11 +38,14 @@ pub struct Settings {
     pub seen: usize,
     /// Dove salvare i file ricevuti; se manca, Download.
     pub folder: Option<PathBuf>,
+    /// Ultima durata scelta per il timer, in secondi.
+    pub timer: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            lang: None,
             theme: 0,
             accent: 0,
             size: 1,
@@ -50,6 +56,7 @@ impl Default for Settings {
             phone: [true; 3],
             seen: 0,
             folder: None,
+            timer: 25 * 60,
         }
     }
 }
@@ -88,10 +95,11 @@ impl Settings {
         let bits = |v: &[bool]| v.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>();
         let (on, phone) = (bits(&self.on), bits(&self.phone));
         let folder = self.folder.as_ref().map_or(String::new(), |f| format!("cartella={}\n", f.display()));
+        let lang = self.lang.map_or(String::new(), |l| format!("lingua={l}\n"));
         let video = self.video.map_or(String::new(), |v| format!("video={},{},{}\n", v[0], v[1], v[2]));
         format!(
-            "tema={}\naccento={}\ndimensione={}\nposizione={}\napertura={}\nfunzioni={on}\ntelefono={phone}\nvisibile={}\n{folder}{video}",
-            self.theme, self.accent, self.size, self.pos, self.hover, self.seen
+            "tema={}\naccento={}\ndimensione={}\nposizione={}\napertura={}\nfunzioni={on}\ntelefono={phone}\nvisibile={}\ntimer={}\n{lang}{folder}{video}",
+            self.theme, self.accent, self.size, self.pos, self.hover, self.seen, self.timer
         )
     }
 
@@ -106,6 +114,7 @@ impl Settings {
                 }
             };
             match k.trim() {
+                "lingua" => s.lang = v.parse().ok().filter(|x| *x < 2),
                 "tema" => pick(&mut s.theme, 4),
                 "accento" => pick(&mut s.accent, ACCENTS.len()),
                 "dimensione" => pick(&mut s.size, 3),
@@ -115,6 +124,7 @@ impl Settings {
                 "funzioni" => s.on.iter_mut().zip(v.chars()).for_each(|(slot, c)| *slot = c != '0'),
                 "telefono" => s.phone.iter_mut().zip(v.chars()).for_each(|(slot, c)| *slot = c != '0'),
                 "cartella" => s.folder = Some(PathBuf::from(v)).filter(|p| p.is_absolute()),
+                "timer" => s.timer = v.parse().ok().filter(|x| (timer::MIN..=timer::MAX).contains(x)).unwrap_or(s.timer),
                 "video" => {
                     let n: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
                     s.video = n.try_into().ok();
@@ -182,6 +192,7 @@ mod tests {
     #[test]
     fn si_rilegge_come_salvato() {
         let s = Settings {
+            lang: Some(1),
             theme: 2,
             accent: 4,
             size: 0,
@@ -192,6 +203,7 @@ mod tests {
             phone: [true, false, true],
             seen: 2,
             folder: Some("C:\\Foto = mie".into()),
+            timer: 95,
         };
         assert_eq!(Settings::parse(&s.print()), s);
     }
@@ -199,6 +211,6 @@ mod tests {
     #[test]
     fn un_file_rovinato_non_blocca() {
         assert_eq!(Settings::parse(""), Settings::default());
-        assert_eq!(Settings::parse("tema=9\naccento=x\nposizione=-1\nboh\nvideo=1,2\n"), Settings::default());
+        assert_eq!(Settings::parse("lingua=2\ntema=9\naccento=x\nposizione=-1\nboh\nvideo=1,2\ntimer=4\n"), Settings::default());
     }
 }

@@ -1,42 +1,100 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Notch: music, files, clipboard, video and Android sharing at the top of the Windows screen">
+  <img src="assets/en/banner.png" alt="Notch: music, files, clipboard, video and Android sharing at the top of the Windows screen">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Leozz18/notch/releases/latest"><img src="https://img.shields.io/github/v/release/Leozz18/notch?style=flat-square&label=release&color=d71921" alt="Latest release"></a>
+  <a href="https://github.com/Leozz18/notch/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leozz18/notch/build.yml?branch=main&style=flat-square&label=build" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/Windows-11-111?style=flat-square" alt="Windows 11">
+  <img src="https://img.shields.io/badge/Rust-2024-111?style=flat-square" alt="Rust 2024">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <b><a href="https://github.com/Leozz18/notch/releases/latest/download/Notch.exe">Download Notch.exe</a></b>
+  &nbsp;·&nbsp; <a href="#features">Features</a>
+  &nbsp;·&nbsp; <a href="#sharing-with-android">Android</a>
   &nbsp;·&nbsp; <a href="README.md">Italiano</a>
 </p>
 
-Notch is a small bar at the top of the screen. It shows the current track, opens with a click and steps aside when a window goes full screen. It is a single file, written in Rust and drawn directly by the GPU. **The interface is in Italian only for now.**
+Notch is a small bar at the top of the screen. It shows the current track, opens with a click and steps aside when a window goes full screen. It is a single file, written in Rust and drawn directly by the GPU.
+
+https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
+
+The video shows the Italian interface; the app is also in English.
 
 ## Features
 
-- **Music:** track, cover, progress and volume for any app Windows recognises.
-- **Files:** drop files on the notch to keep them handy, then drag them where you need them.
-- **Android:** send and receive files with Quick Share, with nothing to install on the phone.
-- **Clipboard:** your last 30 copied items, which you can pin. Items that password managers mark as private are not kept.
-- **Video:** drop a YouTube link to open an always-on-top player.
-- **Timer**, four themes, five accent colours, three sizes and three positions.
-- **CMF earbuds:** battery, noise cancellation and transparency, without reaching for your phone. Tested with CMF Buds.
+<table>
+  <tr>
+    <td width="50%"><img src="assets/en/musica.png" alt="Music tab"><br><b>Music</b><br>Track, cover, progress and volume for any app Windows recognises, such as Spotify or your browser.</td>
+    <td width="50%"><img src="assets/en/file.png" alt="Files tab"><br><b>Files</b><br>Drop files on the notch to keep them handy, then drag them where you need them.</td>
+  </tr>
+  <tr>
+    <td><img src="assets/en/telefono.png" alt="Request from the phone and sending to the phone"><br><b>Android</b><br>Send and receive files with Quick Share, with nothing to install on the phone.</td>
+    <td><img src="assets/en/appunti.png" alt="Clipboard tab"><br><b>Clipboard</b><br>Your last 30 copied items, which you can pin. Items that password managers mark as private are not kept.</td>
+  </tr>
+  <tr>
+    <td><img src="assets/en/timer.png" alt="Timer tab"><br><b>Timer</b><br>Up to five at once, each with its own colour and, if you like, a name. From 5 seconds to 3 hours, with a chime at the end.</td>
+    <td><img src="assets/en/cuffie.png" alt="Earbuds tab"><br><b>CMF earbuds</b><br>Battery, noise cancelling and transparency, without reaching for your phone. Tested with CMF Buds.</td>
+  </tr>
+</table>
+
+**Video.** Drop a YouTube link on the notch to open an always-on-top player that you can move and resize freely.
+
+**Look.** Four themes, five colours, three sizes and three positions. You can turn off the features you don't use.
+
+**Language.** English or Italian: you choose the first time you open it, and you can change it any time in the settings.
+
+<p align="center"><img src="assets/en/lingua.png" width="480" alt="Language choice on first launch"></p>
+
+<p align="center"><img src="assets/en/impostazioni.png" width="620" alt="Settings window"></p>
 
 ## Install
 
-1. Download [`Notch.exe`](https://github.com/Leozz18/notch/releases/latest/download/Notch.exe) and open it.
-2. If Windows shows a warning, choose **More info → Run anyway**. It appears because the app has no paid code signature.
-3. If Windows asks for network access, allow it. It is only needed to receive files from your phone.
+1. Download [`Notch.exe`](https://github.com/Leozz18/notch/releases/latest/download/Notch.exe) and put it in any folder.
+2. Open it. If Windows shows a warning, choose **More info → Run anyway**. It appears because the app has no paid code signature.
+3. Choose your language.
+4. If Windows asks for network access, allow it. It is only needed to receive files from your phone.
 
-Requires 64-bit Windows 11. For Quick Share, the phone and the PC must be on the same router, with Bluetooth on.
+Right-click the notch to open the settings or quit. To remove it, turn off **Start with Windows** if you had turned it on, quit it, then delete the file and the `%LOCALAPPDATA%\Notch` folder.
+
+**Requirements:** 64-bit Windows 11. The player uses WebView2, which is already part of the system.
+
+## Sharing with Android
+
+The phone and the PC must be connected to the same router, with Bluetooth on.
+
+| From phone to PC | From PC to phone |
+|:--|:--|
+| Tap **Share → Quick Share** | Drag a file onto the notch and drop it on **Send to phone** |
+| Pick the name of your PC | Pick the phone, or scan the QR code |
+| Check the code and press **Accept** on the notch | Confirm on the phone |
+
+Received files go to Downloads. The transfer is encrypted and stays on your home network. In **Settings → Phone** you choose who can find the PC. Folders can't be sent.
 
 ## Privacy
 
-Notch collects no data. It uses the network only for the YouTube videos you open and for sharing with your phone.
+Notch collects no data and needs no account. It uses the network only for the YouTube videos you open and for sharing with your phone. Settings, the file list and pinned clipboard items stay on the PC, in `%LOCALAPPDATA%\Notch`; items that are not pinned disappear when you quit.
 
 ## Build
 
 You need [Rust](https://rustup.rs) and the Visual Studio C++ tools with the Windows SDK.
 
 ```powershell
+git clone https://github.com/Leozz18/notch
+cd notch
 cargo build --release
 ```
 
-Independent project, not affiliated with Nothing, CMF, Google or Microsoft. Released under the [MIT license](LICENSE).
+The program is in `target\release\notch.exe`.
+
+## Credits
+
+- [V-Notch](https://github.com/w0otdev/V-Notch), where the idea came from.
+- [NearDrop](https://github.com/grishka/NearDrop), for its public description of the Quick Share protocol.
+- The libraries listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+Independent project, not affiliated with Nothing, CMF, Google or Microsoft. Trademarks belong to their owners.
+
+Released under the [MIT license](LICENSE).

@@ -59,8 +59,8 @@ pub fn spawn_demo(ui: Ui) -> Sender<Command> {
         ui.send(Event::Art(Some(art.collect())));
         let mut m = Media {
             active: true,
-            title: "Notte a matrice".into(),
-            artist: "Brano di prova".into(),
+            title: crate::lang::tr(["Notte a matrice", "Dot matrix night"]).into(),
+            artist: crate::lang::tr(["Brano di prova", "Demo track"]).into(),
             playing: true,
             duration: 214.0,
             position: 83.0,

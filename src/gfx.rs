@@ -205,7 +205,7 @@ impl Gfx {
         unsafe { self.ctx.SetTransform(&m) };
     }
 
-    fn px(&self, v: f32) -> f32 {
+    pub fn px(&self, v: f32) -> f32 {
         (v * self.scale).round() / self.scale
     }
 
@@ -276,7 +276,7 @@ impl Gfx {
         }
     }
 
-    fn pitch(&self, wanted: f32) -> f32 {
+    pub fn pitch(&self, wanted: f32) -> f32 {
         (wanted * self.scale).round().max(1.0) / self.scale
     }
 
@@ -336,6 +336,15 @@ impl Gfx {
                 DWRITE_MEASURING_MODE_NATURAL,
             );
         }
+    }
+
+    /// Larghezza di una riga di testo, spazi finali compresi.
+    pub fn text_width(&mut self, s: &str, size: f32, strong: bool) -> f32 {
+        let Ok(f) = self.format(size, strong) else { return 0.0 };
+        let wide: Vec<u16> = s.encode_utf16().collect();
+        let mut m = DWRITE_TEXT_METRICS::default();
+        let ok = unsafe { self.write.CreateTextLayout(&wide, &f, 4000.0, 100.0).and_then(|l| l.GetMetrics(&mut m)) };
+        ok.map_or(0.0, |_| m.widthIncludingTrailingWhitespace)
     }
 
     pub fn set_art(&mut self, px: Option<&[u8]>) {

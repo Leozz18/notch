@@ -20,6 +20,11 @@ impl Spring {
         self.v = 0.0;
     }
 
+    /// Dà una velocità, per proseguire un movimento già iniziato.
+    pub fn push(&mut self, v: f32) {
+        self.v = v;
+    }
+
     pub fn settled(&self) -> bool {
         self.x == self.target && self.v == 0.0
     }

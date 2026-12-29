@@ -1,6 +1,6 @@
 [package]
 name = "notch"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "Notch flottante per Windows: file, appunti, musica, video e scambio con Android"
 license = "MIT"
@@ -22,6 +22,7 @@ windows = { version = "0.62", features = [
     "Win32_Devices_Bluetooth",
     "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_Direct3D",

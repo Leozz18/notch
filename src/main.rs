@@ -5,11 +5,13 @@ mod anim;
 mod app;
 mod audio;
 mod buds;
+mod chime;
 mod clip;
 mod crypto;
 mod dots;
 mod files;
 mod gfx;
+mod lang;
 mod link;
 mod media;
 mod panel;
@@ -18,10 +20,12 @@ mod quick;
 mod radar;
 mod settings;
 mod share;
+mod timer;
 mod video;
 
 use app::{Action, App, CANVAS, Cover, Effect, Zone};
 use gfx::Gfx;
+use lang::tr;
 use settings::Settings;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -110,6 +114,8 @@ struct Shell {
     /// Video da aprire appena il notch è fermo: avviare il motore costa qualche fotogramma.
     waiting: Option<link::Video>,
     tracking: bool,
+    /// Finestra che aveva la tastiera prima che si iniziasse a scrivere.
+    typing: Option<HWND>,
     animate: bool,
     watched: (HWND, Option<HWINEVENTHOOK>),
     region: Option<(gfx::Rect, bool)>,
@@ -207,7 +213,7 @@ pub fn dropped(_: HWND, z: Zone, p: files::Payload) {
         (Zone::Save, files::Payload::Text(t)) => {
             with(|s| {
                 s.app.add_clip(clip::Data::Text(t.trim().into()));
-                s.app.notice("Salvato negli appunti", now);
+                s.app.notice(tr(["Salvato negli appunti", "Saved to clipboard"]), now);
             });
         }
         _ => {}
@@ -293,7 +299,7 @@ impl Shell {
             self.app.qr = None;
         } else if self.demo {
             if self.app.phones.is_empty() {
-                let info = quick::Info { name: Some("Telefono di prova".into()), qr: None };
+                let info = quick::Info { name: Some(tr(["Telefono di prova", "Test phone"]).into()), qr: None };
                 self.app.add_phone(radar::Seen { id: "prova".into(), at: ([127, 0, 0, 1], 9).into(), info });
             }
         } else if self.look.is_none() && !moving {
@@ -319,7 +325,7 @@ impl Shell {
         let items = std::mem::take(&mut self.app.sending);
         let started = share::send(self.ui.clone(), self.me.clone(), to.at, items, qr);
         let name = to.info.name.unwrap_or_default();
-        self.app.notice(&if started { format!("Mi collego a {name}") } else { "C'è già uno scambio".into() }, now);
+        self.app.notice(&if started { format!("{} {name}", tr(["Mi collego a", "Connecting to"])) } else { tr(["C'è già uno scambio", "A transfer is already running"]).into() }, now);
     }
 
     fn news(&mut self, n: quick::News, now: Instant) {
@@ -327,11 +333,11 @@ impl Shell {
         use quick::{End, News};
         match n {
             News::Ask { who, what, code, reply } => {
-                self.app.set_talk(Some(Talk::Ask { title: format!("{what} da {who}"), code, reply }), now);
+                self.app.set_talk(Some(Talk::Ask { title: format!("{what} {} {who}", tr(["da", "from"])), code, reply }), now);
             }
             News::Waiting { code, reply } => self.app.set_talk(Some(Talk::Waiting { code, reply }), now),
             News::Progress(p) => self.app.progress(p, now),
-            News::Sent(_) => self.app.talk_over("Inviato al telefono", false, now),
+            News::Sent(_) => self.app.talk_over(tr(["Inviato al telefono", "Sent to phone"]), false, now),
             News::Ended(e) => self.app.talk_over(e.text(), e == End::Refused, now),
             News::Received { files, texts } => {
                 let (n, on) = (files.len(), self.app.set.on);
@@ -346,9 +352,9 @@ impl Shell {
                 }
                 match (video, n) {
                     (Some(v), 0) => self.app.set_talk(Some(Talk::Watch(v)), now),
-                    (_, 0) => self.app.talk_over("Salvato negli appunti", false, now),
-                    (_, 1) => self.app.talk_over("File ricevuto", false, now),
-                    _ => self.app.talk_over(&format!("{n} file ricevuti"), false, now),
+                    (_, 0) => self.app.talk_over(tr(["Salvato negli appunti", "Saved to clipboard"]), false, now),
+                    (_, 1) => self.app.talk_over(tr(["File ricevuto", "File received"]), false, now),
+                    _ => self.app.talk_over(&format!("{n} {}", tr(["file ricevuti", "files received"])), false, now),
                 }
             }
         }
@@ -356,6 +362,7 @@ impl Shell {
 
     fn apply(&mut self, mut new: Settings) {
         new.video = self.app.set.video;
+        new.timer = self.app.set.timer;
         if new == self.app.set {
             return;
         }
@@ -365,6 +372,10 @@ impl Shell {
         }
         new.save();
         gfx::set_palette(new.palette());
+        if new.lang != old.lang {
+            lang::set(new.lang);
+            self.app.clips.iter_mut().for_each(clip::Clip::relabel);
+        }
         self.app.set_settings(new.clone(), Instant::now());
         self.services();
         if (old.size, old.pos) != (new.size, new.pos) {
@@ -448,6 +459,14 @@ impl Shell {
             self.services();
             panel::sync(&self.app.set);
         }
+        if std::mem::take(&mut self.app.ring) {
+            let ok = chime::play();
+            if self.stats.is_some() {
+                println!("suono: {ok}");
+            }
+        }
+        self.keep_time(false);
+        self.keyboard();
         if !self.animate {
             self.app.snap();
         }
@@ -493,6 +512,39 @@ impl Shell {
         if moving { Duration::ZERO } else { self.app.sleep(now, minute) }
     }
 
+    /// La tastiera arriva qui solo mentre si scrive un nome, poi torna a chi l'aveva.
+    fn keyboard(&mut self) {
+        let writing = self.app.timer.editing();
+        if writing == self.typing.is_some() || (self.demo && std::env::args().any(|a| a == "--offscreen")) {
+            return;
+        }
+        unsafe {
+            if writing {
+                self.typing = Some(GetForegroundWindow());
+                if SetForegroundWindow(self.hwnd).as_bool() {
+                    let _ = SetFocus(Some(self.hwnd));
+                } else {
+                    // Senza tastiera il notch resterebbe aperto ad aspettare.
+                    self.typing = None;
+                    self.app.timer.end_edit();
+                }
+            } else if let Some(before) = self.typing.take()
+                && GetForegroundWindow() == self.hwnd
+                && IsWindow(Some(before)).as_bool()
+            {
+                let _ = SetForegroundWindow(before);
+            }
+        }
+    }
+
+    /// Ricorda la durata scelta per il timer.
+    fn keep_time(&mut self, closing: bool) {
+        if let Some(n) = self.app.chosen_time(closing) {
+            self.app.set.timer = n;
+            self.app.set.save();
+        }
+    }
+
     fn drain(&mut self) {
         let now = Instant::now();
         while let Ok(e) = self.events.try_recv() {
@@ -527,9 +579,13 @@ impl Shell {
     }
 
     fn click(&mut self, x: f32, y: f32) -> Option<Later> {
+        chime::stop();
         let (action, effect) = self.app.click(x, y, Instant::now())?;
         if let Action::File(i) = action {
             self.press = Some((i, x, y));
+            unsafe { SetCapture(self.hwnd) };
+        }
+        if action == Action::Timer(timer::Touch::Ruler) {
             unsafe { SetCapture(self.hwnd) };
         }
         if action == Action::Volume {
@@ -545,6 +601,10 @@ impl Shell {
             Effect::SaveClips => clip::save(&self.app.clips),
             Effect::Pair => return Some(Later::Pair),
             Effect::Settings => return Some(Later::Settings),
+            Effect::Language(i) => {
+                self.apply(Settings { lang: Some(i), ..self.app.set.clone() });
+                panel::sync(&self.app.set);
+            }
             Effect::ShowVideo => return Some(Later::ShowVideo),
             Effect::Watch(v) => self.waiting = Some(v),
             Effect::Send(to) => self.send(to, None, Instant::now()),
@@ -630,8 +690,8 @@ fn point(l: LPARAM, scale: f32) -> (f32, f32) {
 fn menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
-        let _ = AppendMenuW(menu, MF_STRING, 2, w!("Impostazioni"));
-        let _ = AppendMenuW(menu, MF_STRING, 1, w!("Chiudi Notch"));
+        let _ = AppendMenuW(menu, MF_STRING, 2, &HSTRING::from(tr(["Impostazioni", "Settings"])));
+        let _ = AppendMenuW(menu, MF_STRING, 1, &HSTRING::from(tr(["Chiudi Notch", "Quit Notch"])));
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         let _ = SetForegroundWindow(hwnd);
@@ -668,7 +728,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     s.press = None;
                     return s.file(i);
                 }
-                if s.dragging {
+                if s.app.timer.dragging() {
+                    s.app.ruler_move(x, Instant::now());
+                } else if s.dragging {
                     s.set_volume(s.app.volume_at(x));
                 } else {
                     s.app.mouse_move(x, y, Instant::now());
@@ -683,7 +745,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_MOUSELEAVE => {
             with(|s| {
                 s.tracking = false;
-                s.app.mouse_leave(Instant::now());
+                // Nelle prove fuori schermo il mouse vero non è mai qui sopra: conta solo quello finto.
+                if wp.0 == 1 || !(s.demo && std::env::args().any(|a| a == "--offscreen")) {
+                    s.app.mouse_leave(Instant::now());
+                }
             });
         }
         WM_LBUTTONDOWN => {
@@ -698,7 +763,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_LBUTTONUP => {
             let (held, open) = with(|s| {
                 let press = s.press.take();
-                (std::mem::take(&mut s.dragging) || press.is_some(), press.and_then(|p| s.file(p.0)))
+                let ruler = s.app.timer.dragging();
+                if ruler {
+                    let (x, y) = point(lp, s.scale());
+                    s.app.ruler_up(x, y, Instant::now());
+                }
+                (std::mem::take(&mut s.dragging) || ruler || press.is_some(), press.and_then(|p| s.file(p.0)))
             })
             .unwrap_or_default();
             if held {
@@ -707,6 +777,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             if let Some(p) = open {
                 perform(Later::OpenFile(p));
             }
+        }
+        WM_CHAR => {
+            with(|s| {
+                s.app.timer.key(wp.0 as u16, Instant::now());
+                s.app.dirty = true;
+            });
+        }
+        // Si è passati a un'altra finestra: il nome scritto fin qui va bene.
+        WM_KILLFOCUS => {
+            with(|s| {
+                s.app.timer.end_edit();
+                s.typing = None;
+                s.app.dirty = true;
+            });
+        }
+        // Un'altra finestra si è presa il mouse: il righello non resta appeso.
+        WM_CAPTURECHANGED => {
+            with(|s| s.app.timer.release(Instant::now()));
         }
         WM_CLIPBOARDUPDATE => {
             with(|s| s.clip.as_ref().map(|c| c.send(clip::Command::Read)));
@@ -736,6 +824,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             panel::repaint();
         }
         WM_DESTROY => {
+            with(|s| s.keep_time(true));
             video::close();
             panel::close();
             unsafe {
@@ -813,6 +902,7 @@ fn main() -> Result<()> {
         let ui = Ui { tx, hwnd: hwnd.0 as isize };
         NOTCH.store(hwnd.0 as isize, Ordering::Relaxed);
         let mut set = Settings::load();
+        lang::set(set.lang);
         if set.seen == 1 {
             // I 10 minuti valgono da quando li scegli, non da ogni avvio.
             set.seen = 2;
@@ -843,6 +933,7 @@ fn main() -> Result<()> {
             press: None,
             waiting: None,
             tracking: false,
+            typing: None,
             animate: animations_on(),
             watched: Default::default(),
             region: None,

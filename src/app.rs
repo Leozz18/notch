@@ -6,11 +6,13 @@ use crate::clip::{self, Clip, Data};
 use crate::dots::{self, Dot, FIELD_N, FIELD_W, Noise};
 use crate::files::{self, Item, Kind};
 use crate::gfx::*;
+use crate::lang::{self, Text, tr};
 use crate::link;
 use crate::media::{self, Media};
 use crate::quick::{Qr, Reply};
 use crate::radar::Seen;
 use crate::settings::{self, Settings};
+use crate::timer::{self, Timers, Touch};
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -78,8 +80,7 @@ pub enum Action {
     Next,
     Seek,
     Volume,
-    TimerReset,
-    TimerToggle,
+    Timer(Touch),
     Settings,
     ShowVideo,
     File(usize),
@@ -129,6 +130,7 @@ pub enum Effect {
     Volume(f32),
     Pair,
     Settings,
+    Language(usize),
     ShowVideo,
     Copy(Data),
     Watch(link::Video),
@@ -136,12 +138,6 @@ pub enum Effect {
     SaveClips,
     /// Manda i file scelti a questo dispositivo.
     Send(Seen),
-}
-
-#[derive(Clone, Copy)]
-enum Timer {
-    Still(Duration),
-    Running(Instant),
 }
 
 pub struct App {
@@ -154,6 +150,8 @@ pub struct App {
     leave_at: Option<Instant>,
     /// Testo, dato a destra (se manca: la carica delle cuffie), scadenza.
     toast: Option<(String, Option<String>, Instant)>,
+    /// Colore del timer di cui parla l'avviso.
+    tint: Option<usize>,
     open_at: Option<Instant>,
     pub set: Settings,
     pub files: Vec<Item>,
@@ -191,21 +189,26 @@ pub struct App {
     level: Anc,
     pub media: Media,
     pub volume: f32,
-    timer: Timer,
-    length: Duration,
+    /// Il mouse è sul notch; si sta scrivendo un nome.
+    inside: bool,
+    typing: bool,
+    pub timer: Timers,
+    /// Il timer è appena finito: tocca al suono.
+    pub ring: bool,
     start: Instant,
+    last_tick: Instant,
     clock: (u16, u16),
     shown: [i64; 4],
     pub dirty: bool,
 }
 
-/// Scheda, nome, larghezza, funzione che la accende.
-const TABS: [(View, &str, f32, usize); 5] = [
-    (View::Buds, "Cuffie", 54.0, settings::BUDS),
-    (View::Music, "Musica", 60.0, settings::MUSIC),
-    (View::Files, "File", 42.0, settings::FILES),
-    (View::Clip, "Appunti", 68.0, settings::CLIP),
-    (View::Timer, "Timer", 52.0, settings::TIMER),
+/// Scheda, nome, larghezza nelle due lingue, funzione che la accende.
+const TABS: [(View, Text, [f32; 2], usize); 5] = [
+    (View::Buds, ["Cuffie", "Earbuds"], [54.0, 64.0], settings::BUDS),
+    (View::Music, ["Musica", "Music"], [60.0, 52.0], settings::MUSIC),
+    (View::Files, ["File", "Files"], [42.0, 46.0], settings::FILES),
+    (View::Clip, ["Appunti", "Clipboard"], [68.0, 76.0], settings::CLIP),
+    (View::Timer, ["Timer", "Timer"], [52.0, 52.0], settings::TIMER),
 ];
 const GEAR: Rect = rect(362.0, 13.0, 32.0, 28.0);
 /// Elementi visibili insieme in File e in Appunti.
@@ -228,6 +231,7 @@ const I_VIDEO: [&str; 7] = ["##.....", "####...", "######.", "#######", "######.
 const I_DOWN: [&str; 7] = ["...#...", "...#...", ".#.#.#.", "..###..", "...#...", ".......", "#######"];
 const I_LINK: [&str; 7] = [".###...", "#...#..", "#..##..", ".#.#.#.", "..##..#", "..#...#", "...###."];
 const I_PHONE: [&str; 7] = ["#####", "#...#", "#...#", "#...#", "#...#", "#.#.#", "#####"];
+const I_WORLD: [&str; 7] = [".#####.", "#..#..#", "#######", "#..#..#", "#######", "#..#..#", ".#####."];
 const I_TEXT: [&str; 5] = ["#####", "..#..", "..#..", "..#..", "..#.."];
 pub const I_PIN: [&str; 6] = [".###.", ".###.", ".###.", "#####", "..#..", "..#.."];
 pub const I_CLOSE: [&str; 5] = ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"];
@@ -249,10 +253,10 @@ fn zone(i: usize, n: usize) -> Rect {
     let w = (448.0 - 10.0 * (n as f32 - 1.0)) / n as f32;
     rect(16.0 + i as f32 * (w + 10.0), 16.0, w, 124.0)
 }
-const SEGMENTS: [(Noise, &str); 3] =
-    [(Noise::Off, "Off"), (Noise::Transparency, "Trasparenza"), (Noise::Cancelling, "Riduzione")];
-const LEVELS: [(Anc, &str); 4] =
-    [(Anc::Low, "Bassa"), (Anc::Mid, "Media"), (Anc::High, "Alta"), (Anc::Adaptive, "Adattiva")];
+const SEGMENTS: [(Noise, Text); 3] =
+    [(Noise::Off, ["Off", "Off"]), (Noise::Transparency, ["Trasparenza", "Transparency"]), (Noise::Cancelling, ["Riduzione", "Noise cancelling"])];
+const LEVELS: [(Anc, Text); 4] =
+    [(Anc::Low, ["Bassa", "Low"]), (Anc::Mid, ["Media", "Medium"]), (Anc::High, ["Alta", "High"]), (Anc::Adaptive, ["Adattiva", "Adaptive"])];
 const SEGMENT: Rect = rect(16.0, 138.0, 448.0, 36.0);
 const CONNECT: Rect = rect(360.0, 56.0, 104.0, 40.0);
 const BUTTONS: [(Action, Rect); 3] = [
@@ -262,8 +266,6 @@ const BUTTONS: [(Action, Rect); 3] = [
 ];
 const SEEK: Rect = rect(76.0, 134.0, 340.0, 18.0);
 const VOLUME: Rect = rect(76.0, 164.0, 340.0, 18.0);
-const RESET: Rect = rect(295.0, 72.0, 80.0, 40.0);
-const START: Rect = rect(383.0, 72.0, 81.0, 40.0);
 
 fn noise(a: Anc) -> Noise {
     match a {
@@ -284,7 +286,7 @@ fn minutes(secs: f64) -> String {
 
 impl App {
     pub fn new(now: Instant, clock: (u16, u16), set: Settings) -> Self {
-        let length = Duration::from_secs(25 * 60);
+        let timer = Timers::new(set.timer, set.accent);
         let f = dots::field(Noise::Off);
         Self {
             view: View::Idle,
@@ -295,6 +297,9 @@ impl App {
             peek: false,
             leave_at: None,
             toast: None,
+            tint: None,
+            inside: false,
+            typing: false,
             open_at: None,
             set,
             files: Vec::new(),
@@ -327,9 +332,10 @@ impl App {
             level: Anc::High,
             media: Media::default(),
             volume: 0.0,
-            timer: Timer::Still(length),
-            length,
+            timer,
+            ring: false,
             start: now,
+            last_tick: now,
             clock,
             shown: [0; 4],
             dirty: true,
@@ -347,6 +353,8 @@ impl App {
             Cover::Fullscreen => View::Gone,
             _ if matches!(self.talk, Some(Talk::Ask { .. } | Talk::Watch(_))) => View::Ask,
             _ if self.talk.is_some() => View::Moving,
+            // Al primo avvio si sceglie la lingua, prima di ogni altra cosa.
+            _ if self.set.lang.is_none() => View::Ask,
             Cover::Maximized if !self.peek => View::Hidden,
             _ if self.video.is_some() => View::Video,
             _ if self.media.playing => View::Mini,
@@ -358,8 +366,11 @@ impl App {
         match v {
             View::Gone => (72.0, 0.0),
             View::Hidden => (72.0, 4.0),
-            View::Idle if self.buds.lowest().is_some() => (156.0, 32.0),
-            View::Idle => (92.0, 32.0),
+            View::Idle => {
+                let long = self.timer.next_end(self.last_tick).is_some_and(|s| s >= 6000);
+                let base = if self.buds.lowest().is_some() { 156.0 } else { 92.0 };
+                (base + self.marks_width() + if long { 12.6 } else { 0.0 }, 32.0)
+            }
             View::Mini | View::Video => (264.0, 32.0),
             View::Files => (PANEL, 212.0),
             View::Clip => (PANEL, 260.0),
@@ -373,7 +384,15 @@ impl App {
             View::Buds if self.buds.anc.map(noise) == Some(Noise::Cancelling) => (PANEL, 230.0),
             View::Buds => (PANEL, 190.0),
             View::Music => (PANEL, 196.0),
-            View::Timer => (PANEL, 160.0),
+            View::Timer => (PANEL, self.timer.height()),
+        }
+    }
+
+    /// Spazio per i punti dei timer nel notch chiuso.
+    fn marks_width(&self) -> f32 {
+        match self.timer.count() {
+            0 => 0.0,
+            n => n as f32 * 9.0 + 6.0,
         }
     }
 
@@ -440,7 +459,8 @@ impl App {
         }
         self.buds = b;
         if self.connected() && !was && !self.view.is_panel() {
-            self.toast = Some((format!("{} collegate", self.buds.name), None, now + TOAST));
+            self.toast = Some((format!("{} {}", self.buds.name, tr(["collegate", "connected"])), None, now + TOAST));
+            self.tint = None;
         }
         self.refresh(now);
     }
@@ -471,35 +491,34 @@ impl App {
 
     // ---- Tempo ----
 
-    fn remaining(&self, now: Instant) -> Duration {
-        match self.timer {
-            Timer::Still(d) => d,
-            Timer::Running(end) => end.saturating_duration_since(now),
-        }
+    /// La durata scelta, quando è ora di ricordarla: non a ogni scatto della rotella.
+    pub fn chosen_time(&self, closing: bool) -> Option<u32> {
+        let n = self.timer.length();
+        (n != self.set.timer && (closing || self.view != View::Timer || self.timer.mode() != timer::Mode::Pick)).then_some(n)
     }
 
-    fn timer_secs(&self, now: Instant) -> u64 {
-        self.remaining(now).as_secs_f64().ceil() as u64
-    }
-
-    fn running(&self) -> bool {
-        matches!(self.timer, Timer::Running(_))
+    fn over_timer(&self) -> Option<Touch> {
+        if let Some(Action::Timer(t)) = self.hover { Some(t) } else { None }
     }
 
     /// Fa scattare ciò che è scaduto e segna se serve ridisegnare.
     pub fn tick(&mut self, now: Instant, clock: (u16, u16)) {
         self.clock = clock;
-        if let Timer::Running(end) = self.timer
-            && now >= end
-        {
-            self.timer = Timer::Still(self.length);
-            self.toast = Some(("Timer finito".into(), Some(minutes(self.length.as_secs_f64())), now + TOAST * 2));
-            if self.view != View::Timer {
-                self.refresh(now);
-            }
+        self.last_tick = now;
+        for f in self.timer.expired(now) {
+            self.ring = true;
+            let (text, right) = if f.name.is_empty() {
+                (tr(["Timer finito", "Time's up"]).into(), minutes(f.length as f64))
+            } else {
+                (format!("{}: {}", f.name, tr(["finito", "done"])), String::new())
+            };
+            self.toast = Some((text, Some(right), now + TOAST * 2));
+            self.tint = Some(f.color);
+            self.refresh(now);
         }
         if self.toast.as_ref().is_some_and(|t| now >= t.2) {
             self.toast = None;
+            self.tint = None;
             self.refresh(now);
         }
         if self.open_at.is_some_and(|t| now >= t) {
@@ -510,6 +529,17 @@ impl App {
             self.peek = false;
             let v = if self.toast.is_some() && self.cover != Cover::Fullscreen { View::Toast } else { self.resting() };
             self.go(v, now);
+        }
+        self.timer.aim(now, self.view == View::Timer, self.over_timer());
+        // Finito di scrivere con il mouse altrove: il notch si richiude.
+        let typing = self.timer.editing();
+        if self.typing && !typing && !self.inside && self.view.is_panel() && !self.pinned {
+            self.leave_at = Some(now + LEAVE);
+        }
+        self.typing = typing;
+        // I timer cambiano numero e altezza anche da soli.
+        if self.size(self.view) != (self.w.target, self.h.target) {
+            self.go(self.view, now);
         }
         let shown = self.shown_now(now);
         if shown != self.shown {
@@ -523,7 +553,7 @@ impl App {
         let hidden = matches!(self.view, View::Gone | View::Hidden);
         [
             if hidden { -1 } else { self.clock.0 as i64 * 60 + self.clock.1 as i64 },
-            if matches!(self.view, View::Timer | View::Idle) { self.timer_secs(now) as i64 } else { -1 },
+            if matches!(self.view, View::Timer | View::Idle) { self.timer.stamp(now, self.view == View::Timer) } else { -1 },
             if self.view == View::Music { self.media.now() as i64 } else { -1 },
             if self.view == View::Mini { self.eq_frame(now) as i64 } else { -1 },
         ]
@@ -539,12 +569,8 @@ impl App {
         for t in [self.leave_at, self.open_at, self.seen_until, self.toast.as_ref().map(|t| t.2)].into_iter().flatten() {
             d = d.min(t.saturating_duration_since(now));
         }
-        if let Timer::Running(end) = self.timer {
-            let left = end.saturating_duration_since(now);
-            d = d.min(left);
-            if matches!(self.view, View::Timer | View::Idle) {
-                d = d.min(Duration::from_nanos(left.subsec_nanos() as u64 + 1_000_000));
-            }
+        if let Some(t) = self.timer.sleep(now, self.view == View::Timer, self.view == View::Idle) {
+            d = d.min(t);
         }
         if self.view == View::Music && self.media.playing {
             d = d.min(Duration::from_secs_f64(1.0 - self.media.now().fract() + 0.005));
@@ -576,12 +602,14 @@ impl App {
         for (s, eps) in self.springs() {
             s.step(dt, eps);
         }
+        self.timer.step(dt);
     }
 
     pub fn snap(&mut self) {
         for (s, _) in self.springs() {
             s.snap();
         }
+        self.timer.snap();
         self.since = self.since.checked_sub(Duration::from_secs(1)).unwrap_or(self.since);
     }
 
@@ -591,6 +619,7 @@ impl App {
                 .into_iter()
                 .chain([&self.files_at, &self.clips_at])
                 .any(|s| !s.settled())
+            || self.timer.moving()
     }
 
     /// Bordo sinistro di una sagoma larga `w`, secondo la posizione scelta.
@@ -679,9 +708,7 @@ impl App {
                 .map(|b| b.0)
                 .or(SEEK.has(x, y).then_some(Action::Seek))
                 .or(VOLUME.has(x, y).then_some(Action::Volume)),
-            View::Timer => (RESET.has(x, y).then_some(Action::TimerReset)).or(START
-                .has(x, y)
-                .then_some(Action::TimerToggle)),
+            View::Timer => self.timer.hit(x, y).map(Action::Timer),
             View::Files => {
                 let n = self.files.len();
                 if n > 0 && FILES_SEND.has(x, y) {
@@ -721,6 +748,7 @@ impl App {
 
     pub fn mouse_move(&mut self, x: f32, y: f32, now: Instant) {
         self.leave_at = None;
+        self.inside = true;
         if self.view == View::Hidden {
             self.peek = true;
             self.refresh(now);
@@ -736,12 +764,33 @@ impl App {
         }
     }
 
+    /// Il righello segue il mouse anche fuori dal notch.
+    pub fn ruler_move(&mut self, x: f32, now: Instant) {
+        self.leave_at = None;
+        self.timer.drag(self.local(x, 0.0).0, now);
+        self.dirty = true;
+    }
+
+    pub fn ruler_up(&mut self, x: f32, y: f32, now: Instant) {
+        self.timer.release(now);
+        self.dirty = true;
+        if self.area(false).has(x, y) {
+            self.mouse_move(x, y, now);
+        } else {
+            self.mouse_leave(now);
+        }
+    }
+
     pub fn mouse_leave(&mut self, now: Instant) {
+        if self.timer.dragging() {
+            return;
+        }
+        self.inside = false;
         self.open_at = None;
         if self.hover.take().is_some() {
             self.dirty = true;
         }
-        if !self.pinned && (self.view.is_panel() || self.peek) {
+        if !self.pinned && !self.timer.editing() && (self.view.is_panel() || self.peek) {
             // Mentre si prende il telefono in mano il mouse va altrove: il codice deve restare.
             self.leave_at = Some(now + if self.view == View::Send { SENDING } else { LEAVE });
         }
@@ -778,7 +827,7 @@ impl App {
                 Some(Effect::SaveFiles)
             }
             Action::Clip(i) => self.clips.get(i).map(|c| c.data.clone()).map(|d| {
-                self.notice("Copiato", now);
+                self.notice(tr(["Copiato", "Copied"]), now);
                 Effect::Copy(d)
             }),
             Action::ClipPin(i) => self.clips.get_mut(i).map(|c| {
@@ -799,6 +848,9 @@ impl App {
                 None
             }
             Action::Phone(i) => self.phones.get(i).cloned().map(Effect::Send),
+            Action::Accept | Action::Refuse if self.talk.is_none() => {
+                self.set.lang.is_none().then_some(Effect::Language((a == Action::Accept) as usize))
+            }
             Action::Accept | Action::Refuse => {
                 let yes = a == Action::Accept;
                 self.refused = !yes;
@@ -845,15 +897,10 @@ impl App {
             }
             Action::Seek => None,
             Action::Volume => Some(Effect::Volume(self.volume_at(x))),
-            Action::TimerReset => {
-                self.timer = Timer::Still(self.length);
-                None
-            }
-            Action::TimerToggle => {
-                self.timer = match self.timer {
-                    Timer::Still(d) => Timer::Running(now + d),
-                    Timer::Running(_) => Timer::Still(self.remaining(now)),
-                };
+            Action::Timer(t) => {
+                self.timer.press(t, self.local(x, 0.0).0, now);
+                // Scelta e conto hanno altezze diverse.
+                self.go(View::Timer, now);
                 None
             }
         };
@@ -874,8 +921,9 @@ impl App {
         let mut x = 16.0;
         let on = TABS.into_iter().filter(|t| self.set.on[t.3]);
         on.map(|(v, name, w, _)| {
+            let w = w[lang::now()];
             x += w + 3.0;
-            (v, name, x - w - 3.0, w)
+            (v, tr(name), x - w - 3.0, w)
         })
         .collect()
     }
@@ -885,7 +933,7 @@ impl App {
         self.toast = None;
         let want = match self.view {
             View::Mini => View::Music,
-            _ if self.running() => View::Timer,
+            _ if self.timer.calls() => View::Timer,
             _ => self.last_panel,
         };
         let tabs = self.tabs();
@@ -909,7 +957,7 @@ impl App {
             self.clips.clear();
         }
         if !self.set.on[settings::TIMER] {
-            self.timer = Timer::Still(self.length);
+            self.timer.clear();
         }
         self.fit();
         if self.view.is_panel() {
@@ -924,6 +972,7 @@ impl App {
     pub fn notice(&mut self, text: &str, now: Instant) {
         if self.cover != Cover::Fullscreen {
             self.toast = Some((text.into(), Some(String::new()), now + TOAST * 2 / 3));
+            self.tint = None;
             self.go(View::Toast, now);
         }
     }
@@ -960,7 +1009,7 @@ impl App {
     pub fn choose_phone(&mut self, items: Vec<Item>, now: Instant) {
         self.sending = items.into_iter().filter(|i| i.kind != Kind::Folder).collect();
         if self.sending.is_empty() {
-            return self.notice("Le cartelle non si inviano", now);
+            return self.notice(tr(["Le cartelle non si inviano", "Folders can't be sent"]), now);
         }
         self.phones.clear();
         let qr = Qr::new();
@@ -1081,12 +1130,8 @@ impl App {
 
     fn wheel_value(&mut self, notches: f32) -> Option<f32> {
         if self.view == View::Timer {
-            if !self.running() {
-                let m = (self.length.as_secs() / 60) as f32 + notches.signum();
-                self.length = Duration::from_secs(m.clamp(1.0, 99.0) as u64 * 60);
-                self.timer = Timer::Still(self.length);
-                self.dirty = true;
-            }
+            self.timer.wheel(self.over_timer(), notches);
+            self.dirty = true;
             return None;
         }
         let music = self.set.on[settings::MUSIC] && matches!(self.view, View::Music | View::Mini);
@@ -1167,17 +1212,21 @@ impl App {
             View::Gone | View::Hidden => {}
             View::Idle => {
                 let low = self.buds.lowest();
-                let running = self.running();
-                let s = if running { minutes(self.timer_secs(now) as f64) } else { self.time() };
-                let w = g.digits_width(&s, 2.1);
-                let x = if low.is_some() { 16.0 } else { (92.0 - w) / 2.0 + if running { 5.0 } else { 0.0 } };
-                if running {
-                    g.dot(x + if low.is_some() { 2.0 } else { -8.0 }, 16.0, 6.0, accent());
+                let left = self.timer.next_end(now);
+                let s = left.map_or_else(|| self.time(), |s| format!("{:02}:{:02}", s / 60, s % 60));
+                let x = if low.is_some() { 16.0 } else { 19.7 };
+                // Il primo punto, più grande, è del timer di cui si legge il tempo.
+                let alpha = g.alpha;
+                for (i, (c, going)) in self.timer.marks().into_iter().enumerate() {
+                    g.alpha = alpha * if going { 1.0 } else { 0.45 };
+                    let size = if i == 0 && left.is_some() { 7.0 } else { 5.0 };
+                    g.dot(x + 2.0 + i as f32 * 9.0, 16.0, size, timer::color(c));
                 }
-                g.digits(&s, x + if running && low.is_some() { 10.0 } else { 0.0 }, 16.0, 2.1, fg());
+                g.alpha = alpha;
+                g.digits(&s, x + self.marks_width(), 16.0, 2.1, fg());
                 if let Some(p) = low {
                     let c = if p <= 15 { accent() } else { fg() };
-                    g.row(103.0, 16.0, 5, dots::level(p, 5), 5.0, 8.0, c);
+                    g.row(self.size(View::Idle).0 - 53.0, 16.0, 5, dots::level(p, 5), 5.0, 8.0, c);
                 }
             }
             View::Mini => {
@@ -1210,14 +1259,14 @@ impl App {
                 let battery = || self.buds.lowest().map(|p| format!("{p}%"));
                 let right = right.clone().or_else(battery).unwrap_or_default();
                 let w = g.digits_width(&right, 2.1);
-                g.dot(19.5, 20.0, 7.0, accent());
+                g.dot(19.5, 20.0, 7.0, self.tint.map_or(accent(), timer::color));
                 g.text(text, rect(33.0, 0.0, 188.0 - w, 40.0), 13.0, true, Align::Left, fg());
                 g.digits(&right, 232.0 - w, 20.0, 2.1, fg());
             }
             View::Buds if self.connected() => self.draw_buds(g),
             View::Buds => self.draw_unlinked(g),
             View::Music => self.draw_music(g),
-            View::Timer => self.draw_timer(g, now),
+            View::Timer => self.timer.draw(g, now, self.over_timer()),
         }
     }
 
@@ -1229,9 +1278,9 @@ impl App {
 
     fn draw_unlinked(&self, g: &mut Gfx) {
         let (title, hint, label) = match self.buds.link {
-            Link::NotPaired => ("Cuffie non abbinate", "Abbinale una volta a Windows via Bluetooth", "Abbina"),
-            Link::Connecting => ("Collegamento in corso", "Tieni le cuffie vicino al PC", "Attendi"),
-            _ => ("Cuffie non collegate", "Apri la custodia vicino al PC", "Collega"),
+            Link::NotPaired => (tr(["Cuffie non abbinate", "Earbuds not paired"]), tr(["Abbinale una volta a Windows via Bluetooth", "Pair them once in Windows Bluetooth settings"]), tr(["Abbina", "Pair"])),
+            Link::Connecting => (tr(["Collegamento in corso", "Connecting"]), tr(["Tieni le cuffie vicino al PC", "Keep the earbuds near your PC"]), tr(["Attendi", "Wait"])),
+            _ => (tr(["Cuffie non collegate", "Earbuds not connected"]), tr(["Apri la custodia vicino al PC", "Open the case near your PC"]), tr(["Collega", "Connect"])),
         };
         g.text(title, rect(22.0, 56.0, 330.0, 20.0), 14.0, true, Align::Left, fg());
         g.text(hint, rect(22.0, 77.0, 330.0, 18.0), 12.0, false, Align::Left, muted());
@@ -1245,7 +1294,7 @@ impl App {
             let me = i == FIELD_N / 2;
             g.dot(x, y, if me { 8.0 } else { d.size }, if me { accent() } else { bg().mix(fg(), d.light) });
         }
-        for (i, name) in ["Sinistra", "Destra", "Custodia"].into_iter().enumerate() {
+        for (i, name) in [tr(["Sinistra", "Left"]), tr(["Destra", "Right"]), tr(["Custodia", "Case"])].into_iter().enumerate() {
             let x = 290.0 + i as f32 * 60.0;
             let p = self.buds.battery[i];
             let s = p.map_or("--".into(), |p| p.to_string());
@@ -1265,7 +1314,7 @@ impl App {
         for (i, (n, name)) in SEGMENTS.into_iter().enumerate() {
             let near = if known { 1.0 - (self.segment.x - i as f32).abs() } else { 0.0 };
             let c = self.lit(Action::Noise(n), fg(), fg().mix(bg(), 0.2)).mix(bg(), near);
-            g.text(name, rect(SEGMENT.x + i as f32 * cell, SEGMENT.y, cell, SEGMENT.h), 13.0, true, Align::Center, c);
+            g.text(tr(name), rect(SEGMENT.x + i as f32 * cell, SEGMENT.y, cell, SEGMENT.h), 13.0, true, Align::Center, c);
         }
         let shown = self.levels.x.clamp(0.0, 1.0);
         if shown > 0.01 {
@@ -1279,7 +1328,7 @@ impl App {
                     g.dot(r.x + 34.0, 202.0, 6.0, accent());
                 }
                 let shift = if on { 8.0 } else { 0.0 };
-                g.text(name, rect(r.x + shift, r.y, r.w, r.h), 12.0, true, Align::Center, c);
+                g.text(tr(name), rect(r.x + shift, r.y, r.w, r.h), 12.0, true, Align::Center, c);
             }
             g.alpha = base;
         }
@@ -1288,8 +1337,8 @@ impl App {
     fn draw_music(&self, g: &mut Gfx) {
         let m = &self.media;
         g.cover(rect(16.0, 56.0, 64.0, 64.0), 16.0);
-        let title = if !m.active { "Nessuna musica" } else if m.title.is_empty() { "Senza titolo" } else { &m.title };
-        let artist = if m.active { m.artist.as_str() } else { "Avvia un brano per vederlo qui" };
+        let title = if !m.active { tr(["Nessuna musica", "No music"]) } else if m.title.is_empty() { tr(["Senza titolo", "Untitled"]) } else { &m.title };
+        let artist = if m.active { m.artist.as_str() } else { tr(["Avvia un brano per vederlo qui", "Play a song to see it here"]) };
         g.text(title, rect(94.0, 66.0, 224.0, 23.0), 16.0, true, Align::Left, fg());
         g.text(artist, rect(94.0, 90.0, 224.0, 19.0), 13.0, false, Align::Left, muted());
         const BACK: [&str; 5] = ["#...#", "#..##", "#.###", "#..##", "#...#"];
@@ -1318,23 +1367,14 @@ impl App {
         }
     }
 
-    fn draw_timer(&self, g: &mut Gfx, now: Instant) {
-        let left = self.timer_secs(now);
-        g.digits(&format!("{:02}:{:02}", left / 60, left % 60), 22.0, 92.0, 6.4, fg());
-        self.button(g, RESET, "Azzera", Action::TimerReset, false);
-        self.button(g, START, if self.running() { "Pausa" } else { "Avvia" }, Action::TimerToggle, true);
-        let k = self.remaining(now).as_secs_f32() / self.length.as_secs_f32();
-        g.row(16.0, 138.0, 50, (k * 50.0).ceil() as usize, 5.0, 9.04, fg());
-    }
-
     fn draw_drop(&self, g: &mut Gfx) {
         let zones = self.zones();
         for (i, z) in zones.iter().enumerate() {
             let (icon, title, hint) = match z {
-                Zone::Keep => (I_DOWN, "Tieni qui", "Lo ritrovi nella scheda File"),
-                Zone::Phone => (I_PHONE, "Invia al telefono", "Scegli il dispositivo dopo"),
-                Zone::Watch => (I_VIDEO, "Guarda il video", "In una finestra sopra le altre"),
-                Zone::Save => (I_LINK, "Salva negli appunti", "Lo ritrovi nella scheda Appunti"),
+                Zone::Keep => (I_DOWN, tr(["Tieni qui", "Keep here"]), tr(["Lo ritrovi nella scheda File", "Find it in the Files tab"])),
+                Zone::Phone => (I_PHONE, tr(["Invia al telefono", "Send to phone"]), tr(["Scegli il dispositivo dopo", "Pick the device next"])),
+                Zone::Watch => (I_VIDEO, tr(["Guarda il video", "Watch the video"]), tr(["In una finestra sopra le altre", "In a window on top of the others"])),
+                Zone::Save => (I_LINK, tr(["Salva negli appunti", "Save to clipboard"]), tr(["Lo ritrovi nella scheda Appunti", "Find it in the Clipboard tab"])),
             };
             let r = zone(i, zones.len());
             let on = self.over == Some(i);
@@ -1361,8 +1401,8 @@ impl App {
         let n = self.files.len();
         if n == 0 {
             g.stroke(rect(16.0, 56.0, 448.0, 88.0), 16.0, 1.8, true, dim());
-            g.text("Trascina qui i file che ti servono tra poco", rect(16.0, 56.0, 448.0, 88.0), 13.0, false, Align::Center, muted());
-            g.text("I file restano dove sono", rect(16.0, 160.0, 300.0, 36.0), 12.0, false, Align::Left, muted());
+            g.text(tr(["Trascina qui i file che ti servono tra poco", "Drop files here that you'll need soon"]), rect(16.0, 56.0, 448.0, 88.0), 13.0, false, Align::Center, muted());
+            g.text(tr(["I file restano dove sono", "Files stay where they are"]), rect(16.0, 160.0, 300.0, 36.0), 12.0, false, Align::Left, muted());
             return;
         }
         let clipped = !self.files_at.settled() && g.clip(rect(16.0, 50.0, 448.0, 104.0), 1.0);
@@ -1391,13 +1431,13 @@ impl App {
             g.unclip();
         }
         let size = files::human(self.files.iter().map(|f| f.size).sum());
-        let mut s = if n == 1 { format!("1 file, {size}") } else { format!("{n} file, {size}") };
+        let mut s = format!("{n} {}, {size}", if n == 1 { "file" } else { tr(["file", "files"]) });
         if n > SHOWN {
-            s += ". Rotella per scorrere";
+            s += tr([". Rotella per scorrere", ". Scroll to see more"]);
         }
         g.text(&s, rect(16.0, 160.0, 220.0, 36.0), 12.0, false, Align::Left, muted());
-        self.button(g, FILES_CLEAR, "Svuota", Action::FilesClear, false);
-        self.button(g, FILES_SEND, "Invia al telefono", Action::SendAll, true);
+        self.button(g, FILES_CLEAR, tr(["Svuota", "Clear"]), Action::FilesClear, false);
+        self.button(g, FILES_SEND, tr(["Invia al telefono", "Send to phone"]), Action::SendAll, true);
     }
 
     fn draw_send(&self, g: &mut Gfx) {
@@ -1418,7 +1458,7 @@ impl App {
             }
         }
         let n = self.sending.len();
-        let title = if n == 1 { self.sending[0].name.clone() } else { format!("Invia {n} file") };
+        let title = if n == 1 { self.sending[0].name.clone() } else { format!("{} {n} {}", tr(["Invia", "Send"]), tr(["file", "files"])) };
         g.text(&title, rect(172.0, 54.0, 292.0, 22.0), 14.0, true, Align::Left, fg());
         let shown = self.phones.len().min(PHONES);
         for (i, p) in self.phones.iter().take(shown).enumerate() {
@@ -1426,28 +1466,38 @@ impl App {
             let ink = if over { bg() } else { fg() };
             g.fill(r, 17.0, if over { fg() } else { surface() });
             g.icon(&I_PHONE, r.x + 20.0, r.y + 17.0, 2.4, ink);
-            let name = p.info.name.as_deref().unwrap_or("Telefono");
+            let name = p.info.name.as_deref().unwrap_or(tr(["Telefono", "Phone"]));
             g.text(name, rect(r.x + 38.0, r.y, r.w - 52.0, r.h), 13.0, true, Align::Left, ink);
         }
         let mut hint = |y: f32, s: &str| g.text(s, rect(172.0, y, 292.0, 18.0), 12.0, false, Align::Left, muted());
         match shown {
             0 => {
-                hint(86.0, "Cerco i telefoni vicini");
-                hint(116.0, "Sul telefono accendi Bluetooth e Wi-Fi.");
-                hint(136.0, "Se non compare, inquadra il codice");
-                hint(154.0, "con la fotocamera.");
+                hint(86.0, tr(["Cerco i telefoni vicini", "Looking for nearby phones"]));
+                hint(116.0, tr(["Sul telefono accendi Bluetooth e Wi-Fi.", "Turn on Bluetooth and Wi-Fi on your phone."]));
+                hint(136.0, tr(["Se non compare, inquadra il codice", "If it doesn't show up, scan the code"]));
+                hint(154.0, tr(["con la fotocamera.", "with the camera."]));
             }
-            1 | 2 => hint(172.0, "Non lo vedi? Inquadra il codice"),
+            1 | 2 => hint(172.0, tr(["Non lo vedi? Inquadra il codice", "Can't see it? Scan the code"])),
             _ => {}
         }
     }
 
     fn draw_ask(&self, g: &mut Gfx) {
+        if self.talk.is_none() {
+            // Nelle due lingue insieme: chi legge non ha ancora scelto.
+            g.icon(&I_WORLD, 32.0, 33.0, 3.6, fg());
+            g.text("Scegli la lingua", rect(58.0, 13.0, 222.0, 21.0), 14.0, true, Align::Left, fg());
+            g.text("Choose your language", rect(58.0, 34.0, 222.0, 18.0), 12.0, false, Align::Left, muted());
+            for (i, (r, a)) in [(REFUSE, Action::Refuse), (ACCEPT, Action::Accept)].into_iter().enumerate() {
+                self.button(g, r, lang::NAMES[i], a, lang::now() == i);
+            }
+            return;
+        }
         let (icon, title, hint, no, yes): (&[&str], &str, String, &str, &str) = match &self.talk {
             Some(Talk::Ask { title, code, .. }) => {
-                (&I_PHONE, title, format!("Codice {code}, uguale sul telefono"), "Rifiuta", "Accetta")
+                (&I_PHONE, title, format!("{} {code}, {}", tr(["Codice", "Code"]), tr(["uguale sul telefono", "same on your phone"])), tr(["Rifiuta", "Decline"]), tr(["Accetta", "Accept"]))
             }
-            Some(Talk::Watch(_)) => (&I_VIDEO, "Video dal telefono", "È anche negli appunti".into(), "Ignora", "Guarda"),
+            Some(Talk::Watch(_)) => (&I_VIDEO, tr(["Video dal telefono", "Video from your phone"]), tr(["È anche negli appunti", "Also saved to clipboard"]).into(), tr(["Ignora", "Ignore"]), tr(["Guarda", "Watch"])),
             _ => return,
         };
         g.icon(icon, 32.0, 33.0, 3.6, fg());
@@ -1462,7 +1512,7 @@ impl App {
         match &self.talk {
             Some(Talk::Waiting { code, .. }) => {
                 g.icon(&I_PHONE, 22.0, 20.0, 2.4, fg());
-                g.text("Conferma sul telefono", rect(38.0, 0.0, 170.0, 40.0), 13.0, true, Align::Left, fg());
+                g.text(tr(["Conferma sul telefono", "Confirm on your phone"]), rect(38.0, 0.0, 170.0, 40.0), 13.0, true, Align::Left, fg());
                 g.digits(code, 280.0 - g.digits_width(code, 2.1), 20.0, 2.1, fg());
                 g.icon(&I_CLOSE, 300.0, 20.0, 2.0, close);
             }
@@ -1480,7 +1530,7 @@ impl App {
     fn draw_clips(&self, g: &mut Gfx) {
         let n = self.clips.len();
         if n == 0 {
-            g.text("Quello che copi comparirà qui", rect(16.0, 54.0, 448.0, 144.0), 13.0, false, Align::Center, muted());
+            g.text(tr(["Quello che copi comparirà qui", "What you copy will show up here"]), rect(16.0, 54.0, 448.0, 144.0), 13.0, false, Align::Center, muted());
         }
         let now = clip::now();
         let clipped = !self.clips_at.settled() && g.clip(rect(16.0, 54.0, 448.0, 144.0), 1.0);
@@ -1509,7 +1559,7 @@ impl App {
             if video {
                 let a = Action::ClipWatch(i);
                 g.fill(rect(358.0, cy - 11.0, 68.0, 22.0), 11.0, self.lit(a, fg(), pressed()));
-                g.text("Guarda", rect(358.0, cy - 11.0, 68.0, 22.0), 11.0, true, Align::Center, bg());
+                g.text(tr(["Guarda", "Watch"]), rect(358.0, cy - 11.0, 68.0, 22.0), 11.0, true, Align::Center, bg());
             } else {
                 g.text(&clip::ago(c.at, now), rect(364.0, r.y, 62.0, r.h), 11.0, false, Align::Right, muted());
             }
@@ -1521,10 +1571,10 @@ impl App {
         if clipped {
             g.unclip();
         }
-        let hint = if n > SHOWN { format!("{n} elementi. Rotella per scorrere") } else { "Clic per copiare. Le password restano fuori".into() };
+        let hint = if n > SHOWN { format!("{n} {}", tr(["elementi. Rotella per scorrere", "items. Scroll to see more"])) } else { tr(["Clic per copiare. Le password restano fuori", "Click to copy. Passwords are left out"]).into() };
         g.text(&hint, rect(16.0, 208.0, 360.0, 36.0), 12.0, false, Align::Left, muted());
         if self.clips.iter().any(|c| !c.pinned) {
-            self.button(g, CLIPS_CLEAR, "Svuota", Action::ClipClear, false);
+            self.button(g, CLIPS_CLEAR, tr(["Svuota", "Clear"]), Action::ClipClear, false);
         }
     }
 }
@@ -1535,7 +1585,7 @@ mod tests {
 
     fn app() -> (App, Instant) {
         let now = Instant::now();
-        (App::new(now, (14, 32), Settings::default()), now)
+        (App::new(now, (14, 32), Settings { lang: Some(0), ..Default::default() }), now)
     }
 
     fn linked() -> Buds {
@@ -1560,6 +1610,31 @@ mod tests {
         a.mouse_leave(t);
         a.tick(t + Duration::from_secs(1), (14, 32));
         assert_eq!(a.view, View::Idle);
+    }
+
+    #[test]
+    fn la_prima_volta_si_sceglie_la_lingua() {
+        let (mut a, t) = app();
+        a.set_settings(Settings::default(), t);
+        assert_eq!(a.view, View::Ask);
+        a.set_media(Media { playing: true, ..Default::default() }, t);
+        a.mouse_leave(t);
+        a.tick(t + Duration::from_secs(60), (14, 33));
+        assert_eq!(a.view, View::Ask, "resta finché non si risponde");
+        for (r, want) in [(REFUSE, 0), (ACCEPT, 1)] {
+            let (x, y) = at(r);
+            assert!(matches!(a.click(x, y, t), Some((_, Some(Effect::Language(i)))) if i == want));
+        }
+        a.set_settings(Settings { lang: Some(1), ..Default::default() }, t);
+        assert_eq!(a.view, View::Mini);
+    }
+
+    #[test]
+    fn le_schede_stanno_nelle_due_lingue() {
+        for l in 0..2 {
+            let w: f32 = TABS.iter().map(|t| t.2[l] + 3.0).sum();
+            assert!(16.0 + w <= GEAR.x);
+        }
     }
 
     #[test]
@@ -1619,15 +1694,19 @@ mod tests {
         let (mut a, t) = app();
         a.go(View::Timer, t);
         a.wheel(-1.0);
-        let (x, y) = at(START);
+        let (x, y) = at(timer::START);
         a.click(x, y, t);
-        assert_eq!(a.timer_secs(t + Duration::from_secs(60)), 23 * 60);
+        assert_eq!(a.timer.next_end(t + Duration::from_secs(60)), Some(23 * 60));
         a.click(x, y, t + Duration::from_secs(60));
-        assert_eq!(a.timer_secs(t + Duration::from_secs(600)), 23 * 60, "in pausa non scorre");
+        assert_eq!(a.timer.next_end(t + Duration::from_secs(600)), None, "in pausa non scorre");
         a.click(x, y, t);
         a.go(View::Idle, t);
+        assert!(!a.ring);
         a.tick(t + Duration::from_secs(23 * 60), (15, 0));
         assert_eq!(a.view, View::Toast);
+        assert!(std::mem::take(&mut a.ring));
+        a.tick(t + Duration::from_secs(23 * 60 + 1), (15, 0));
+        assert!(!a.ring, "suona una volta sola");
     }
 
     #[test]
@@ -1656,7 +1735,7 @@ mod tests {
     #[test]
     fn le_schede_spente_spariscono() {
         let (mut a, t) = app();
-        let mut s = Settings { on: [false, false, true, false, true, true], ..Default::default() };
+        let mut s = Settings { lang: Some(0), on: [false, false, true, false, true, true], ..Default::default() };
         a.set_settings(s.clone(), t);
         assert_eq!(a.tabs().iter().map(|t| t.0).collect::<Vec<_>>(), [View::Files, View::Timer]);
         a.click(260.0, 20.0, t);
