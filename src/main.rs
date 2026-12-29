@@ -21,6 +21,7 @@ mod radar;
 mod settings;
 mod share;
 mod timer;
+mod tray;
 mod video;
 
 use app::{Action, App, CANVAS, Cover, Effect, Zone};
@@ -696,6 +697,8 @@ fn menu(hwnd: HWND) {
         let _ = GetCursorPos(&mut p);
         let _ = SetForegroundWindow(hwnd);
         let picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, None, hwnd, None);
+        // Senza questo, il menu dell'icona a volte resta aperto.
+        let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
         let _ = DestroyMenu(menu);
         match picked.0 {
             1 => _ = DestroyWindow(hwnd),
@@ -805,6 +808,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_SETTINGS => perform(Later::Settings),
         WM_RBUTTONUP => menu(hwnd),
+        tray::WM_TRAY => match tray::click(lp) {
+            Some(tray::Click::Open) => perform(Later::Settings),
+            Some(tray::Click::Menu) => menu(hwnd),
+            None => {}
+        },
+        m if m == tray::restarted() => tray::add(hwnd),
         WM_MOUSEWHEEL => {
             with(|s| {
                 let notches = ((wp.0 >> 16) as i16) as f32 / 120.0;
@@ -824,6 +833,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             panel::repaint();
         }
         WM_DESTROY => {
+            tray::remove(hwnd);
             with(|s| s.keep_time(true));
             video::close();
             panel::close();
@@ -944,6 +954,7 @@ fn main() -> Result<()> {
         shell.place();
         SHELL.with(|s| *s.borrow_mut() = Some(shell));
         let _ = files::accept(hwnd);
+        tray::add(hwnd);
         SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
             EVENT_SYSTEM_FOREGROUND,

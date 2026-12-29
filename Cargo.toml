@@ -1,6 +1,6 @@
 [package]
 name = "notch"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2024"
 description = "Notch flottante per Windows: file, appunti, musica, video e scambio con Android"
 license = "MIT"

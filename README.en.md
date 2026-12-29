@@ -57,7 +57,7 @@ The video shows the Italian interface; the app is also in English.
 3. Choose your language.
 4. If Windows asks for network access, allow it. It is only needed to receive files from your phone.
 
-Right-click the notch to open the settings or quit. To remove it, turn off **Start with Windows** if you had turned it on, quit it, then delete the file and the `%LOCALAPPDATA%\Notch` folder.
+While Notch is running, its icon sits near the clock. Right-click the icon or the notch to open the settings or quit. To remove it, turn off **Start with Windows** if you had turned it on, quit it, then delete the file and the `%LOCALAPPDATA%\Notch` folder.
 
 **Requirements:** 64-bit Windows 11. The player uses WebView2, which is already part of the system.
 

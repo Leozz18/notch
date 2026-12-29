@@ -1,8 +1,6 @@
-**Notch ora parla anche inglese.** Al primo avvio scegli la lingua, italiano o inglese. Puoi cambiarla quando vuoi da **Impostazioni → Aspetto**.
+**Notch ora ha un'icona vicino all'orologio.** Un clic apre le impostazioni, il tasto destro permette anche di chiuderlo. Windows 11 può nasconderla sotto la freccetta **^**: trascinala sulla barra per tenerla in vista.
 
-**Il timer si regola come vuoi**, da 5 secondi a 3 ore: trascina il righello, usa la rotella su minuti e secondi o scegli un tempo pronto. Ricorda l'ultima durata e alla fine suona.
-
-**Fino a cinque timer insieme**, ognuno con il suo colore e, se vuoi, un nome. Il notch chiuso mostra quello che finisce prima e un punto per ogni timer.
+Le novità della 1.1, cioè inglese e timer multipli, sono nelle [note della 1.1.0](https://github.com/Leozz18/notch/releases/tag/v1.1.0).
 
 **Per usarlo:** scarica `Notch.exe` qui sotto e aprilo. Se hai già Notch, chiudilo e sostituisci il file: le impostazioni restano.
 
@@ -10,11 +8,9 @@ Il programma non ha una firma digitale a pagamento, quindi Windows può mostrare
 
 ---
 
-**Notch now speaks English too.** Choose English or Italian the first time you open it. You can change it any time in **Settings → Appearance**.
+**Notch now has an icon near the clock.** Click it to open the settings, or right-click to quit as well. Windows 11 may hide it under the **^** arrow: drag it onto the taskbar to keep it in view.
 
-**Set the timer to any length**, from 5 seconds to 3 hours: drag the ruler, use the wheel over minutes and seconds or pick a preset. It remembers the last length and chimes when time is up.
-
-**Run up to five timers at once**, each with its own colour and, if you like, a name. The closed notch shows the one ending first, plus a dot for each timer.
+What's new in 1.1, English and multiple timers, is in the [1.1.0 notes](https://github.com/Leozz18/notch/releases/tag/v1.1.0).
 
 **To use it:** download `Notch.exe` below and open it. If you already have Notch, quit it and replace the file: your settings are kept.
 

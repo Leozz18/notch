@@ -62,7 +62,7 @@ https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
 3. Scegli la lingua.
 4. Se Windows chiede il permesso di usare la rete, consentilo: serve solo a ricevere file dal telefono.
 
-Clic con il tasto destro sul notch per aprire le impostazioni o chiuderlo. Per rimuoverlo, disattiva l'avvio automatico se l'avevi acceso, chiudilo, poi elimina il file e la cartella `%LOCALAPPDATA%\Notch`.
+Quando Notch è aperto trovi la sua icona vicino all'orologio. Clic con il tasto destro sull'icona o sul notch per aprire le impostazioni o chiuderlo. Per rimuoverlo, disattiva l'avvio automatico se l'avevi acceso, chiudilo, poi elimina il file e la cartella `%LOCALAPPDATA%\Notch`.
 
 **Requisiti:** Windows 11 a 64 bit. Il player usa WebView2, già presente nel sistema.
 
@@ -119,6 +119,7 @@ Il programma è in `target\release\notch.exe`. `cargo test` esegue i test, e `no
 | `quick.rs`, `radar.rs`, `share.rs` | protocollo Quick Share, ricerca dei telefoni, scambi |
 | `crypto.rs`, `proto.rs` | cifratura con le funzioni di Windows, messaggi |
 | `timer.rs`, `chime.rs` | conto alla rovescia, suono |
+| `tray.rs` | icona vicino all'orologio |
 | `panel.rs`, `settings.rs`, `lang.rs` | impostazioni, lingue |
 
 </details>
