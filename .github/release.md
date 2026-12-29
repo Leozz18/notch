@@ -1,6 +1,4 @@
-**Notch ora ha un'icona vicino all'orologio.** Un clic apre le impostazioni, il tasto destro permette anche di chiuderlo. Windows 11 può nasconderla sotto la freccetta **^**: trascinala sulla barra per tenerla in vista.
-
-Le novità della 1.1, cioè inglese e timer multipli, sono nelle [note della 1.1.0](https://github.com/Leozz18/notch/releases/tag/v1.1.0).
+**Notch ora ha un calendario.** Tocca l'ora in alto a destra per aprirlo. Cambi mese con la rotella o con le frecce, e toccando il titolo scegli il mese dell'anno. Di ogni giorno vedi la settimana, quanto manca e le feste italiane.
 
 **Per usarlo:** scarica `Notch.exe` qui sotto e aprilo. Se hai già Notch, chiudilo e sostituisci il file: le impostazioni restano.
 
@@ -8,9 +6,7 @@ Il programma non ha una firma digitale a pagamento, quindi Windows può mostrare
 
 ---
 
-**Notch now has an icon near the clock.** Click it to open the settings, or right-click to quit as well. Windows 11 may hide it under the **^** arrow: drag it onto the taskbar to keep it in view.
-
-What's new in 1.1, English and multiple timers, is in the [1.1.0 notes](https://github.com/Leozz18/notch/releases/tag/v1.1.0).
+**Notch now has a calendar.** Click the time at the top right to open it. Change month with the wheel or the arrows, or click the title to pick a month of the year. Each day shows its week number and how far it is from today. Italian public holidays appear only when the app is in Italian.
 
 **To use it:** download `Notch.exe` below and open it. If you already have Notch, quit it and replace the file: your settings are kept.
 

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Calendario: prototipo</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;background:#d9dade radial-gradient(#c4c5cb 1.1px,transparent 1.4px) 0 0/14px 14px;font:400 14px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#1c1d20;display:flex;flex-direction:column;align-items:center;padding:8px 12px 28px}
+canvas{display:block;margin-bottom:10px;width:520px;max-width:100%;touch-action:none;user-select:none;outline:0}
+ul{list-style:none;padding:0;width:480px;max-width:100%;display:grid;gap:4px;margin-top:12px}
+b{font-weight:600}
+button{font:600 13px "Segoe UI Variable Text","Segoe UI",sans-serif;border:0;border-radius:18px;padding:8px 16px;background:#1c1d20;color:#fff;cursor:pointer}
+button:focus-visible{outline:2px solid #1c1d20;outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="c" width="520" height="296" aria-label="Prototipo del calendario"></canvas>
+<ul>
+<li><b>Apri e chiudi</b>: tocca l'ora in alto a destra.</li>
+<li><b>Cambia mese</b>: gira la rotella o usa le frecce.</li>
+<li><b>Salta lontano</b>: tocca il nome del mese, poi scegli il mese. La rotella cambia l'anno.</li>
+<li><b>Tocca un giorno</b>: a sinistra vedi quanto manca, la settimana e se è festa.</li>
+<li><b>Oggi</b>: il pulsante compare quando ti sposti e ti riporta qui.</li>
+</ul>
+<script>
+const cv = document.getElementById('c'), g = cv.getContext('2d'), W = 520, H = 296;
+const FG = '#fff', MUTED = '#8b8c91', SURF = '#1c1c1d', RAISED = '#2b2b2d', DIM = '#3a3a3c';
+const GLYPH = { 0: '01110100011000110001100011000101110', 1: '00100011000010000100001000010001110', 2: '01110100010000100110010001000011111', 3: '01110100010000100110000011000101110', 4: '00010001100101010010111110001000010', 5: '11111100001111000001000011000101110', 6: '01110100001000011110100011000101110', 7: '11111000010001000100001000100001000', 8: '01110100011000101110100011000101110', 9: '01110100011000101111000010000101110' };
+const TABS = [['Cuffie', 54], ['Musica', 60], ['File', 42], ['Appunti', 68], ['Timer', 52]];
+const RED = '#d71921', CW = 36, CH = 26, GX = 212, GY = 104, ROWS = 6 * CH;
+// Le stesse molle del notch.
+class Spring {
+  constructor(x) { this.x = this.to = x; this.v = 0; }
+  step(dt, k = 320, d = 30) {
+    const n = Math.ceil(dt / .002), h = dt / n;
+    for (let i = 0; i < n; i++) { this.v += (k * (this.to - this.x) - d * this.v) * h; this.x += this.v * h; }
+    if (Math.abs(this.to - this.x) < .001 && Math.abs(this.v) < .02) { this.x = this.to; this.v = 0; }
+  }
+}
+const now = () => performance.now() / 1000, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const dot = (x, y, d, c, a = 1) => { if (d < .2 || a < .01) return; g.globalAlpha = a; g.fillStyle = c; g.beginPath(); g.arc(x, y, d / 2, 0, 7); g.fill(); g.globalAlpha = 1; };
+const box = (x, y, w, h, r, c, a = 1) => { g.globalAlpha = a; g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.globalAlpha = 1; };
+const text = (s, x, y, c, size, bold, a = 1, align = 'center') => { g.globalAlpha = a; g.fillStyle = c; g.font = `${bold ? 600 : 400} ${size}px "Segoe UI Variable Text","Segoe UI",sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y); g.globalAlpha = 1; };
+const icon = (rows, x, y, p, c, a = 1) => rows.split('/').forEach((r, j) => [...r].forEach((h, i) => { if (h === '#') dot(x + (i - (r.length - 1) / 2) * p, y + (j - (rows.split('/').length - 1) / 2) * p, p * .86, c, a); }));
+function digits(s, x, cy, p, key, dt, light = 1, c = FG) {
+  [...s].forEach((ch, k) => {
+    for (let i = 0; i < 35; i++) {
+      const id = `${key}${s.length - k}.${i}`, want = +(GLYPH[ch][i]);
+      let v = cells.get(id) ?? want;
+      v += (want - v) * (1 - Math.exp(-dt * 26));
+      cells.set(id, v);
+      dot(x + (k * 6 + i % 5 + .5) * p, cy + (Math.floor(i / 5) - 3) * p, p * .86 * v, c, light);
+    }
+  });
+}
+const width = (m, p) => (m.length * 6 + 13) * p;
+function clock([m, s], x, cy, p, key, dt, light = 1, c = FG) {
+  digits(m, x, cy, p, key + 'm', dt, light, c);
+  const k = x + (m.length * 6 + .5) * p;
+  dot(k, cy - p, p * .86, c, light); dot(k, cy + p, p * .86, c, light);
+  digits(s, x + (m.length * 6 + 2) * p, cy, p, key + 's', dt, light, c);
+}
+
+// Giorni come numeri interi: niente sorprese con l'ora legale.
+const day = (y, m, d) => Math.round(Date.UTC(y, m, d) / 864e5), part = n => { const d = new Date(n * 864e5); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), (d.getUTCDay() + 6) % 7]; };
+const today = () => { const d = new Date(); return day(d.getFullYear(), d.getMonth(), d.getDate()); };
+const MONTHS = 'gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split(' ');
+const DAYS = 'lunedì martedì mercoledì giovedì venerdì sabato domenica'.split(' ');
+const up = s => s[0].toUpperCase() + s.slice(1), long = m => 32 - new Date(Date.UTC(Math.floor(m / 12), m % 12, 32)).getUTCDate(), lead = m => part(day(Math.floor(m / 12), m % 12, 1))[3];
+const monthOf = n => { const [y, m] = part(n); return y * 12 + m; };
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - (b >> 2) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * (c >> 2) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), k = h + l - 7 * m + 114;
+  return day(y, Math.floor(k / 31) - 1, k % 31 + 1);
+}
+const FIXED = { '1/1': 'Capodanno', '6/1': 'Epifania', '25/4': 'Liberazione', '1/5': 'Festa del Lavoro', '2/6': 'Festa della Repubblica', '15/8': 'Ferragosto', '4/10': "San Francesco d'Assisi", '1/11': 'Ognissanti', '8/12': 'Immacolata', '25/12': 'Natale', '26/12': 'Santo Stefano' };
+const feast = n => { const [y, m, d] = part(n), e = easter(y); return n === e ? 'Pasqua' : n === e + 1 ? "Lunedì dell'Angelo" : d === 4 && m === 9 && y < 2026 ? '' : FIXED[`${d}/${m + 1}`] || ''; };
+const week = n => { const t = n - part(n)[3] + 3, y = part(t)[0]; return Math.floor((t - day(y, 0, 1)) / 7) + 1; };
+const away = n => { const d = n - today(); return !d ? 'Oggi' : d === 1 ? 'Domani' : d === -1 ? 'Ieri' : d > 0 ? `Fra ${d} giorni` : `${-d} giorni fa`; };
+
+const cells = new Map();
+let sel = today(), month = monthOf(sel), open = true, years = false, tab = 1, mouse = [-1, -1], wheel = 0;
+const pos = new Spring(month), yearPos = new Spring(Math.floor(month / 12)), high = new Spring(268), cal = new Spring(1), yr = new Spring(0), back = new Spring(0), white = new Spring(0), hx = new Spring(0), hy = new Spring(0);
+const inside = (r, [x, y] = mouse) => x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
+const CLOCK = [402, 14, 72, 26], TITLE = [GX + 4, 54, 150, 28], PREV = [402, 54, 28, 28], NEXT = [434, 54, 28, 28], TODAY = [22, 222, 78, 30], AREA = [GX, GY, 7 * CW, ROWS];
+const cell = n => { const m = monthOf(n), i = part(n)[2] - 1 + lead(m); return [GX + i % 7 * CW, m * ROWS + Math.floor(i / 7) * CH]; };
+const mcell = i => [GX + i % 3 * 84, GY + Math.floor(i / 3) * 39, 84, 39];
+const dayAt = () => { if (!inside(AREA)) return null; const c = Math.floor((mouse[0] - GX) / CW), r = Math.floor((mouse[1] - GY) / CH), d = r * 7 + c - lead(month) + 1; return d >= 1 && d <= long(month) ? day(Math.floor(month / 12), month % 12, d) : null; };
+const LOW = 1900 * 12, TOP = 2199 * 12 + 11;
+function goto(m) { month = clamp(m, LOW, TOP); if (Math.abs(month - pos.x) > 1.6) pos.x = month - Math.sign(month - pos.x); pos.to = month; const y = Math.floor(month / 12); if (Math.abs(y - yearPos.x) > 1.6) yearPos.x = y - Math.sign(y - yearPos.x); yearPos.to = y; }
+function pick(n) { const far = monthOf(n) !== monthOf(sel); sel = n; goto(monthOf(n)); const [x, y] = cell(n); hx.to = x; hy.to = y; if (far) { hx.x = x; hy.x = y; } }
+const turn = d => goto(month + d * (years ? 12 : 1));
+const clip = (x, y, w, h, f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); f(); g.restore(); };
+
+function drawLeft(a, dt) {
+  const [y, m, d, w] = part(sel), f = feast(sel);
+  digits(String(d).padStart(2, '0'), 22, 82, 6.4, 'D', dt, a, FG);
+  text(up(DAYS[w]), 22, 127, FG, 15, true, a, 'left');
+  text(`${up(MONTHS[m])} ${y}`, 22, 147, MUTED, 12, false, a, 'left');
+  text(away(sel), 22, 171, FG, 12, true, a, 'left');
+  text(`Settimana ${week(sel)}`, 22, 189, MUTED, 12, false, a, 'left');
+  if (f) { dot(25, 207, 6, RED, a); text(f, 34, 207.5, FG, 12, false, a, 'left'); }
+  if (back.x > .01) { const k = a * clamp(back.x, 0, 1), on = inside(TODAY); box(...TODAY, 15, on ? '#d6d6d8' : FG, k); text('Oggi', TODAY[0] + 39, TODAY[1] + 15.5, '#000', 12, true, k); }
+}
+function drawMonth(m, a) {
+  const dy = (m - pos.x) * ROWS, t = today(), hot = Math.abs(dy) < 1 && !years ? dayAt() : null, first = day(Math.floor(m / 12), m % 12, 1), l = lead(m);
+  for (let i = 0; i < long(m); i++) {
+    const n = first + i, x = GX + (l + i) % 7 * CW + CW / 2, y = GY + Math.floor((l + i) / 7) * CH + CH / 2 + dy, off = (l + i) % 7 > 4 || feast(n);
+    if (n === t) dot(x, y, 24, RED, a); else if (n === hot) dot(x, y, 24, RAISED, a);
+    if (n !== t) { if (feast(n)) dot(x, y + 10.2, 3, RED, a); }
+  }
+}
+function drawNumbers(m, a) {
+  const dy = (m - pos.x) * ROWS, t = today(), first = day(Math.floor(m / 12), m % 12, 1), l = lead(m);
+  for (let i = 0; i < long(m); i++) {
+    const n = first + i, x = GX + (l + i) % 7 * CW + CW / 2, y = GY + Math.floor((l + i) / 7) * CH + CH / 2 + dy, off = (l + i) % 7 > 4 || feast(n);
+    const near = n === sel ? clamp(white.x, 0, 1) : 0;
+    text(i + 1, x, y + .5, n === t ? FG : near > .5 ? '#000' : off ? MUTED : '#e4e4e6', 12, n === t || n === sel, a);
+  }
+}
+function drawCal(a, dt) {
+  drawLeft(a, dt);
+  const ya = clamp((yr.x - .35) / .65, 0, 1) * a, ma = clamp((1 - yr.x - .35) / .65, 0, 1) * a;
+  // Il titolo scorre insieme ai mesi.
+  clip(GX, 54, 184, 28, () => {
+    const c = inside(TITLE) ? FG : '#e4e4e6';
+    for (const m of [Math.floor(pos.x), Math.floor(pos.x) + 1]) { const o = m - pos.x; if (Math.abs(o) < 1) text(`${up(MONTHS[((m % 12) + 12) % 12])} ${Math.floor(m / 12)}`, GX + 10, 68.5 + o * 26, c, 14, true, ma * (1 - Math.abs(o)), 'left'); }
+    for (const y of [Math.floor(yearPos.x), Math.floor(yearPos.x) + 1]) { const o = y - yearPos.x; if (Math.abs(o) < 1) text(y, GX + 10, 68.5 + o * 26, c, 14, true, ya * (1 - Math.abs(o)), 'left'); }
+  });
+  for (const [r, s] of [[PREV, -1], [NEXT, 1]]) { const on = inside(r); box(...r, 14, on ? RAISED : SURF, a); for (let i = -2; i <= 2; i++) dot(r[0] + 14 + i * 2.7, r[1] + 14 + s * (2.4 - Math.abs(i) * 2.4), 2.4, on ? FG : '#c9c9cc', a); }
+  if (ma > 0) {
+    'LMMGVSD'.split('').forEach((c, i) => text(c, GX + i * CW + CW / 2, 93, i > 4 ? '#5c5d62' : MUTED, 10.5, true, ma));
+    clip(GX, GY - 1, 7 * CW, ROWS + 2, () => {
+      const ms = [Math.floor(pos.x), Math.floor(pos.x) + 1].filter(m => Math.abs(m - pos.x) < 1);
+      ms.forEach(m => drawMonth(m, ma));
+      dot(hx.x + CW / 2, GY + hy.x - pos.x * ROWS + CH / 2, 24, FG, ma * clamp(white.x, 0, 1));
+      ms.forEach(m => drawNumbers(m, ma));
+    });
+  }
+  if (ya > 0) {
+    const t = monthOf(today());
+    MONTHS.forEach((n, i) => {
+      const r = mcell(i), m = Math.floor(month / 12) * 12 + i, cur = m === monthOf(sel), on = years && inside(r);
+      if (cur || on) box(r[0] + 3, r[1] + 4, 78, 31, 15.5, cur ? FG : RAISED, ya);
+      text(up(n.slice(0, 3)), r[0] + 42, r[1] + 20, cur ? '#000' : FG, 13, true, ya);
+      if (m === t) dot(r[0] + 62, r[1] + 20, 5, RED, ya);
+    });
+  }
+}
+function draw(dt) {
+  const k = cv.width / W;
+  g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); g.translate(20, 8);
+  g.save(); g.beginPath(); g.roundRect(0, 0, 480, high.x, 28); g.fillStyle = '#000'; g.fill(); g.clip();
+  let x = 16;
+  TABS.forEach(([n, w], i) => { const on = i === tab, k = on ? 1 - clamp(cal.x, 0, 1) : 0; if (on) box(x, 14, w, 26, 13, SURF, k); text(n, x + w / 2, 27.5, (on && !open) || inside([x, 14, w, 26]) ? FG : MUTED, 12, true); x += w + 3; });
+  [4, 1, 3].forEach((kn, r) => { for (let i = 0; i < 6; i++) dot(371 + i * 2.8, 22.4 + r * 4.6, i === kn ? 4.4 : 1.8, i === kn ? FG : MUTED); });
+  box(...CLOCK, 13, SURF, inside(CLOCK) ? 1 : clamp(cal.x, 0, 1));
+  const d = new Date(); clock([d.getHours(), d.getMinutes()].map(v => String(v).padStart(2, '0')), 411, 27, 2.1, 'h', dt);
+  const a = clamp((cal.x - .35) / .65, 0, 1), b = clamp((1 - cal.x - .35) / .65, 0, 1);
+  if (a > 0) drawCal(a, dt);
+  if (b > 0) text(`Qui resta la scheda ${TABS[tab][0]}, com'è ora. Tocca l'ora per il calendario.`, 240, 100, MUTED, 12, false, b);
+  g.restore(); g.setTransform(1, 0, 0, 1, 0, 0);
+}
+let before = now();
+function frame() {
+  const t = now(), dt = Math.min(.034, t - before); before = t;
+  high.to = open ? 268 : 160; cal.to = +open; yr.to = +years; white.to = +(sel !== today()); back.to = +(sel !== today() || month !== monthOf(today()) || years);
+  [pos, yearPos, high, cal, yr, back, white, hx, hy].forEach(s => s.step(dt));
+  draw(dt);
+  cv.style.cursor = hot() ? 'pointer' : 'default';
+  requestAnimationFrame(frame);
+}
+const tabAt = () => { let x = 16; return TABS.findIndex(([, w]) => { const on = inside([x, 14, w, 26]); x += w + 3; return on; }); };
+const hot = () => inside(CLOCK) || tabAt() >= 0 || open && (inside(TITLE) || inside(PREV) || inside(NEXT) || back.to && inside(TODAY) || (years ? inside(AREA) : dayAt() !== null));
+const at = e => { const r = cv.getBoundingClientRect(), k = W / r.width; return [(e.clientX - r.left) * k - 20, (e.clientY - r.top) * k - 8]; };
+cv.onpointerdown = e => {
+  mouse = at(e);
+  if (inside(CLOCK)) { open = !open; if (open) { years = false; pick(today()); } return; }
+  const i = tabAt(); if (i >= 0) { tab = i; open = false; return; }
+  if (!open) return;
+  if (inside(TITLE)) years = !years;
+  else if (inside(PREV)) turn(-1);
+  else if (inside(NEXT)) turn(1);
+  else if (back.to && inside(TODAY)) { years = false; pick(today()); }
+  else if (years) { const m = MONTHS.findIndex((_, i) => inside(mcell(i))); if (m >= 0) { goto(Math.floor(month / 12) * 12 + m); years = false; } }
+  else { const n = dayAt(); if (n !== null) pick(n); }
+};
+cv.onpointermove = e => { mouse = at(e); };
+cv.onpointerleave = () => { mouse = [-1, -1]; };
+cv.addEventListener('wheel', e => { if (!open) return; e.preventDefault(); wheel += e.deltaY; if (Math.abs(wheel) >= 60) { turn(Math.sign(wheel)); wheel = 0; } }, { passive: false });
+{ const [x, y] = cell(sel); hx.x = hx.to = x; hy.x = hy.to = y; }
+const fit = () => { const k = cv.getBoundingClientRect().width / W * devicePixelRatio; cv.width = W * k; cv.height = H * k; };
+addEventListener('resize', fit); fit(); frame();
+</script>
+</body>
+</html>

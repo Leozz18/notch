@@ -5,6 +5,7 @@ mod anim;
 mod app;
 mod audio;
 mod buds;
+mod calendar;
 mod chime;
 mod clip;
 mod crypto;
@@ -226,10 +227,12 @@ fn with<R>(f: impl FnOnce(&mut Shell) -> R) -> Option<R> {
     SHELL.with(|s| s.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
-fn clock() -> ((u16, u16), Duration) {
+/// Ora, tempo al prossimo minuto e data di oggi.
+fn clock() -> ((u16, u16), Duration, i32) {
     let t = unsafe { GetLocalTime() };
     let passed = t.wSecond as u64 * 1000 + t.wMilliseconds as u64;
-    ((t.wHour, t.wMinute), Duration::from_millis(60_000u64.saturating_sub(passed) + 5))
+    let today = calendar::day(t.wYear as i32, t.wMonth as i32 - 1, t.wDay as i32);
+    ((t.wHour, t.wMinute), Duration::from_millis(60_000u64.saturating_sub(passed) + 5), today)
 }
 
 impl Shell {
@@ -451,7 +454,8 @@ impl Shell {
     /// Un giro completo: scadenze, movimento, disegno. Restituisce quanto dormire.
     fn frame(&mut self) -> Duration {
         let now = Instant::now();
-        let (time, minute) = clock();
+        let (time, minute, today) = clock();
+        self.app.today = today;
         self.app.tick(now, time);
         if self.app.seen_until.is_some_and(|t| now >= t) {
             self.app.seen_until = None;

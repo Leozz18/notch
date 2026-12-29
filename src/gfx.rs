@@ -51,6 +51,11 @@ impl Color {
         let f = |a: f32, b: f32| a + (b - a) * t.clamp(0.0, 1.0);
         Color(f(self.0, to.0), f(self.1, to.1), f(self.2, to.2))
     }
+    /// Bianco o nero, quello che si legge meglio sopra questo colore.
+    pub fn ink(self) -> Color {
+        let light = 0.299 * self.0 + 0.587 * self.1 + 0.114 * self.2;
+        Color::hex(if light > 0.6 { 0x000000 } else { 0xFFFFFF })
+    }
     /// Scritto come RRGGBB.
     pub fn print(self) -> String {
         let b = |x: f32| (x * 255.0).round() as u8;

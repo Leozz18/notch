@@ -12,6 +12,7 @@ use crate::media::{self, Media};
 use crate::quick::{Qr, Reply};
 use crate::radar::Seen;
 use crate::settings::{self, Settings};
+use crate::calendar::{self, Calendar};
 use crate::timer::{self, Timers, Touch};
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
@@ -41,6 +42,7 @@ pub enum View {
     Buds,
     Music,
     Timer,
+    Calendar,
     Files,
     Clip,
     /// Video ridotto nel notch.
@@ -57,7 +59,7 @@ pub enum View {
 
 impl View {
     pub fn is_panel(self) -> bool {
-        matches!(self, View::Buds | View::Music | View::Timer | View::Files | View::Clip | View::Send)
+        matches!(self, View::Buds | View::Music | View::Timer | View::Calendar | View::Files | View::Clip | View::Send)
     }
 }
 
@@ -81,6 +83,9 @@ pub enum Action {
     Seek,
     Volume,
     Timer(Touch),
+    /// L'ora in alto: apre e chiude il calendario.
+    Clock,
+    Day(calendar::Touch),
     Settings,
     ShowVideo,
     File(usize),
@@ -193,6 +198,11 @@ pub struct App {
     inside: bool,
     typing: bool,
     pub timer: Timers,
+    calendar: Calendar,
+    /// Data di oggi, come numero di giorni.
+    pub today: i32,
+    /// Quanto è acceso il calendario nell'intestazione.
+    day: Spring,
     /// Il timer è appena finito: tocca al suono.
     pub ring: bool,
     start: Instant,
@@ -211,6 +221,7 @@ const TABS: [(View, Text, [f32; 2], usize); 5] = [
     (View::Timer, ["Timer", "Timer"], [52.0, 52.0], settings::TIMER),
 ];
 const GEAR: Rect = rect(362.0, 13.0, 32.0, 28.0);
+const CLOCK: Rect = rect(402.0, 14.0, 72.0, 26.0);
 /// Elementi visibili insieme in File e in Appunti.
 const SHOWN: usize = 4;
 const FILES_SEND: Rect = rect(326.0, 160.0, 138.0, 36.0);
@@ -333,6 +344,9 @@ impl App {
             media: Media::default(),
             volume: 0.0,
             timer,
+            calendar: Calendar::new(0),
+            today: 0,
+            day: Spring::new(0.0),
             ring: false,
             start: now,
             last_tick: now,
@@ -385,6 +399,7 @@ impl App {
             View::Buds => (PANEL, 190.0),
             View::Music => (PANEL, 196.0),
             View::Timer => (PANEL, self.timer.height()),
+            View::Calendar => (PANEL, calendar::HEIGHT),
         }
     }
 
@@ -405,11 +420,16 @@ impl App {
             self.open_at = None;
         }
         if v.is_panel() {
-            let v = if v == View::Send { View::Files } else { v };
-            self.last_panel = v;
-            self.tab.target = self.tabs().iter().position(|t| t.0 == v).unwrap_or(0) as f32;
+            self.day.target = (v == View::Calendar) as u8 as f32;
+            // Il calendario non è una scheda: chiudendolo si torna a quella di prima.
+            if v != View::Calendar {
+                let v = if v == View::Send { View::Files } else { v };
+                self.last_panel = v;
+                self.tab.target = self.tabs().iter().position(|t| t.0 == v).unwrap_or(0) as f32;
+            }
             if !self.old.is_panel() && self.since == now {
                 self.tab.snap();
+                self.day.snap();
             }
         }
         let (w, h) = self.size(v);
@@ -531,6 +551,7 @@ impl App {
             self.go(v, now);
         }
         self.timer.aim(now, self.view == View::Timer, self.over_timer());
+        self.dirty |= self.calendar.aim(self.today, self.view == View::Calendar);
         // Finito di scrivere con il mouse altrove: il notch si richiude.
         let typing = self.timer.editing();
         if self.typing && !typing && !self.inside && self.view.is_panel() && !self.pinned {
@@ -584,7 +605,7 @@ impl App {
 
     // ---- Movimento ----
 
-    fn springs(&mut self) -> [(&mut Spring, f32); 9] {
+    fn springs(&mut self) -> [(&mut Spring, f32); 10] {
         [
             (&mut self.w, 0.2),
             (&mut self.h, 0.1),
@@ -595,6 +616,7 @@ impl App {
             (&mut self.morph, 0.005),
             (&mut self.files_at, 0.002),
             (&mut self.clips_at, 0.002),
+            (&mut self.day, 0.004),
         ]
     }
 
@@ -603,6 +625,7 @@ impl App {
             s.step(dt, eps);
         }
         self.timer.step(dt);
+        self.calendar.step(dt);
     }
 
     pub fn snap(&mut self) {
@@ -610,6 +633,7 @@ impl App {
             s.snap();
         }
         self.timer.snap();
+        self.calendar.snap();
         self.since = self.since.checked_sub(Duration::from_secs(1)).unwrap_or(self.since);
     }
 
@@ -617,9 +641,10 @@ impl App {
         now.duration_since(self.since).as_secs_f32() < 0.25
             || [&self.w, &self.h, &self.y, &self.segment, &self.tab, &self.levels, &self.morph]
                 .into_iter()
-                .chain([&self.files_at, &self.clips_at])
+                .chain([&self.files_at, &self.clips_at, &self.day])
                 .any(|s| !s.settled())
             || self.timer.moving()
+            || self.calendar.moving()
     }
 
     /// Bordo sinistro di una sagoma larga `w`, secondo la posizione scelta.
@@ -686,6 +711,9 @@ impl App {
         if GEAR.has(x, y) {
             return Some(Action::Settings);
         }
+        if CLOCK.has(x, y) {
+            return Some(Action::Clock);
+        }
         if let Some(t) = self.tabs().iter().find(|t| rect(t.2, 10.0, t.3, 34.0).has(x, y)) {
             return Some(Action::Tab(t.0));
         }
@@ -709,6 +737,7 @@ impl App {
                 .or(SEEK.has(x, y).then_some(Action::Seek))
                 .or(VOLUME.has(x, y).then_some(Action::Volume)),
             View::Timer => self.timer.hit(x, y).map(Action::Timer),
+            View::Calendar => self.calendar.hit(x, y).map(Action::Day),
             View::Files => {
                 let n = self.files.len();
                 if n > 0 && FILES_SEND.has(x, y) {
@@ -879,6 +908,20 @@ impl App {
                 self.go(v, now);
                 None
             }
+            Action::Clock if self.view == View::Calendar => {
+                self.open(now);
+                None
+            }
+            Action::Clock => {
+                self.go(View::Calendar, now);
+                None
+            }
+            Action::Day(t) => {
+                self.calendar.press(t);
+                // Sotto il mouse ora c'è altro.
+                self.hover = None;
+                None
+            }
             Action::Noise(n) => Some(match n {
                 Noise::Off => Anc::Off,
                 Noise::Transparency => Anc::Transparency,
@@ -933,6 +976,8 @@ impl App {
         self.toast = None;
         let want = match self.view {
             View::Mini => View::Music,
+            // Dal calendario si torna dov'eri.
+            View::Calendar => self.last_panel,
             _ if self.timer.calls() => View::Timer,
             _ => self.last_panel,
         };
@@ -1115,7 +1160,7 @@ impl App {
         z
     }
 
-    /// Rotella: scorre gli elenchi, cambia i minuti nel timer fermo, altrove il volume.
+    /// Rotella: scorre gli elenchi, cambia i minuti nel timer fermo e il mese nel calendario, altrove il volume.
     pub fn wheel(&mut self, notches: f32) -> Option<f32> {
         let (at, n) = match self.view {
             View::Files => (&mut self.files_at, self.files.len()),
@@ -1131,6 +1176,12 @@ impl App {
     fn wheel_value(&mut self, notches: f32) -> Option<f32> {
         if self.view == View::Timer {
             self.timer.wheel(self.over_timer(), notches);
+            self.dirty = true;
+            return None;
+        }
+        if self.view == View::Calendar {
+            self.calendar.wheel(notches);
+            self.hover = None;
             self.dirty = true;
             return None;
         }
@@ -1188,9 +1239,10 @@ impl App {
         let p = self.tab.x.clamp(0.0, last as f32);
         let (i, k) = (p.floor() as usize, p.fract());
         let (a, z) = (tabs[i], tabs[(i + 1).min(last)]);
-        g.fill(rect(a.2 + (z.2 - a.2) * k, 14.0, a.3 + (z.3 - a.3) * k, 26.0), 13.0, surface());
+        let day = self.day.x.clamp(0.0, 1.0);
+        g.fill(rect(a.2 + (z.2 - a.2) * k, 14.0, a.3 + (z.3 - a.3) * k, 26.0), 13.0, bg().mix(surface(), 1.0 - day));
         for (i, (v, name, x, w)) in tabs.into_iter().enumerate() {
-            let near = 1.0 - (p - i as f32).abs();
+            let near = (1.0 - (p - i as f32).abs()).max(0.0) * (1.0 - day);
             let c = self.lit(Action::Tab(v), muted(), fg()).mix(fg(), near);
             g.text(name, rect(x, 14.0, w, 26.0), 12.0, true, Align::Center, c);
         }
@@ -1202,6 +1254,10 @@ impl App {
                 let (size, c) = if i == knob { (4.4, fg()) } else { (1.8, muted()) };
                 g.dot(GEAR.x + 9.0 + i as f32 * 2.8, 22.4 + r as f32 * 4.6, size, c);
             }
+        }
+        let on = if self.hover == Some(Action::Clock) { 1.0 } else { day };
+        if on > 0.0 {
+            g.fill(CLOCK, 13.0, bg().mix(surface(), on));
         }
         let s = self.time();
         g.digits(&s, 464.0 - g.digits_width(&s, 2.1), 27.0, 2.1, fg());
@@ -1267,6 +1323,7 @@ impl App {
             View::Buds => self.draw_unlinked(g),
             View::Music => self.draw_music(g),
             View::Timer => self.timer.draw(g, now, self.over_timer()),
+            View::Calendar => self.calendar.draw(g, if let Some(Action::Day(t)) = self.hover { Some(t) } else { None }),
         }
     }
 
@@ -1710,6 +1767,26 @@ mod tests {
     }
 
     #[test]
+    fn calendario() {
+        let (mut a, t) = app();
+        a.today = calendar::day(2026, 11, 29);
+        a.go(View::Files, t);
+        let (x, y) = at(CLOCK);
+        a.click(x, y, t);
+        assert_eq!(a.view, View::Calendar);
+        a.tick(t, (14, 32));
+        assert_eq!(a.wheel(-1.0), None, "la rotella non tocca il volume");
+        a.click(x, y, t);
+        assert_eq!(a.view, View::Files, "l'ora riporta dov'eri");
+        a.go(View::Calendar, t);
+        a.mouse_leave(t);
+        a.tick(t + LEAVE, (14, 32));
+        assert_eq!(a.view, View::Idle);
+        a.open(t);
+        assert_eq!(a.view, View::Files, "riaprendo si torna alla scheda");
+    }
+
+    #[test]
     fn da_fermo_dorme_fino_al_minuto() {
         let (mut a, t) = app();
         a.set_buds(linked(), t);
@@ -1726,7 +1803,7 @@ mod tests {
     fn ogni_schermata_sta_nella_superficie() {
         let (mut a, t) = app();
         a.set_buds(linked(), t);
-        for v in [View::Hidden, View::Idle, View::Mini, View::Toast, View::Buds, View::Music, View::Timer, View::Files, View::Clip, View::Video, View::Drop, View::Send, View::Ask, View::Moving] {
+        for v in [View::Hidden, View::Idle, View::Mini, View::Toast, View::Buds, View::Music, View::Timer, View::Calendar, View::Files, View::Clip, View::Video, View::Drop, View::Send, View::Ask, View::Moving] {
             let (w, h) = a.size(v);
             assert!(w * 1.05 <= CANVAS.0 && TOP + h * 1.05 <= CANVAS.1, "{v:?}");
         }

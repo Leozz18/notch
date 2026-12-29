@@ -40,6 +40,10 @@ The video shows the Italian interface; the app is also in English.
   </tr>
 </table>
 
+<p align="center"><img src="assets/en/calendario.png" width="480" alt="Calendar"></p>
+
+**Calendar.** Click the time at the top right. Scroll through the months with the wheel; each day shows its week number and how far it is from today.
+
 **Video.** Drop a YouTube link on the notch to open an always-on-top player that you can move and resize freely.
 
 **Look.** Four themes, five colours, three sizes and three positions. You can turn off the features you don't use.
