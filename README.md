@@ -1,112 +1,121 @@
+<h1 align="center">Notch</h1>
+
 <p align="center">
-  <img src="assets/banner.png" alt="Notch: musica, file, appunti, video e scambio con Android in cima allo schermo di Windows">
+  <b>A dynamic notch for Windows 11.</b><br>
+  Music, app volumes, files, clipboard, timers, earbuds and Android sharing, at the top of your screen.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Leozz18/notch/releases/latest"><img src="https://img.shields.io/github/v/release/Leozz18/notch?style=flat-square&label=release&color=d71921" alt="Ultima release"></a>
-  <a href="https://github.com/Leozz18/notch/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leozz18/notch/build.yml?branch=main&style=flat-square&label=build" alt="Stato della build"></a>
+  <img src="assets/en/demo.gif" width="748" alt="Notch opens with a click: music, app volumes, earbuds, timer, files and calendar">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Leozz18/notch/releases/latest"><img src="https://img.shields.io/github/v/release/Leozz18/notch?style=flat-square&label=release&color=d71921" alt="Latest release"></a>
+  <a href="https://github.com/Leozz18/notch/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leozz18/notch/build.yml?branch=main&style=flat-square&label=build" alt="Build status"></a>
   <img src="https://img.shields.io/badge/Windows-11-111?style=flat-square" alt="Windows 11">
   <img src="https://img.shields.io/badge/Rust-2024-111?style=flat-square" alt="Rust 2024">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-MIT-111?style=flat-square" alt="Licenza MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <b><a href="https://github.com/Leozz18/notch/releases/latest/download/Notch.exe">Scarica Notch.exe</a></b>
-  &nbsp;·&nbsp; <a href="#funzioni">Funzioni</a>
-  &nbsp;·&nbsp; <a href="#scambio-con-android">Android</a>
-  &nbsp;·&nbsp; <a href="README.en.md">English</a>
+  <b><a href="https://github.com/Leozz18/notch/releases/latest/download/Notch.exe">Download Notch.exe</a></b>
+  &nbsp;·&nbsp; <a href="#features">Features</a>
+  &nbsp;·&nbsp; <a href="#sharing-with-android">Android</a>
+  &nbsp;·&nbsp; <a href="README.it.md">Italiano</a>
 </p>
 
-Notch è una piccola barra in cima allo schermo. Mostra il brano in riproduzione, si apre con un clic e si fa da parte quando una finestra è a schermo intero. È un solo file, scritto in Rust e disegnato direttamente dalla scheda grafica.
+Notch is a small bar at the top of the screen. It shows the current track, opens with a click and steps aside when a window goes full screen.
 
-<!-- VIDEO PRINCIPALE: incolla qui sotto, su una riga da solo, il link del video -->
+- **Small.** One file of about 1 MB, with nothing to install.
+- **Light.** Written in Rust and drawn by the GPU. It sleeps when nothing is happening.
+- **Private.** No account, no data collection.
 
-
-
-https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
-
-
-
-
-## Funzioni
+## Features
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/musica.png" alt="Scheda Musica"><br><b>Musica</b><br>Brano, copertina, avanzamento e volume di qualsiasi programma che Windows riconosce, come Spotify o il browser.</td>
-    <td width="50%"><img src="assets/file.png" alt="Scheda File"><br><b>File</b><br>Trascina i file sul notch per tenerli a portata di mano, poi trascinali dove servono.</td>
+    <td width="50%"><img src="assets/en/musica.png" alt="Music tab"><br><b>Music</b><br>Track, cover, progress and volume for any app Windows recognises, such as Spotify or your browser.</td>
+    <td width="50%"><img src="assets/en/file.png" alt="Files tab"><br><b>Files</b><br>Drop files on the notch to keep them handy, then drag them where you need them.</td>
   </tr>
   <tr>
-    <td><img src="assets/telefono.png" alt="Richiesta dal telefono e invio al telefono"><br><b>Android</b><br>Manda e ricevi file con Quick Share, senza installare niente sul telefono.</td>
-    <td><img src="assets/appunti.png" alt="Scheda Appunti"><br><b>Appunti</b><br>Le ultime 30 cose copiate, con la possibilità di fissarle. Ciò che i gestori di password segnano come riservato non viene conservato.</td>
+    <td><img src="assets/en/telefono.png" alt="Request from the phone and sending to the phone"><br><b>Android</b><br>Send and receive files with Quick Share, with nothing to install on the phone.</td>
+    <td><img src="assets/en/appunti.png" alt="Clipboard tab"><br><b>Clipboard</b><br>Your last 30 copied items, which you can pin. Items that password managers mark as private are not kept.</td>
   </tr>
   <tr>
-    <td><img src="assets/timer.png" alt="Scheda Timer"><br><b>Timer</b><br>Fino a cinque insieme, ognuno con il suo colore e, se vuoi, un nome. Da 5 secondi a 3 ore, alla fine suona.</td>
-    <td><img src="assets/cuffie.png" alt="Scheda Cuffie"><br><b>Cuffie</b><br>Batteria, riduzione del rumore e trasparenza, senza aprire il telefono. Nothing e CMF; Sony e Galaxy Buds in una <a href="https://github.com/Leozz18/notch/releases/tag/v1.4.0-cuffie">versione di prova</a>.</td>
+    <td><img src="assets/en/timer.png" alt="Timer tab"><br><b>Timer</b><br>Up to five at once, each with its own colour and, if you like, a name. From 5 seconds to 3 hours, with a chime at the end.</td>
+    <td><img src="assets/en/cuffie.png" alt="Earbuds tab"><br><b>Earbuds</b><br>Battery, noise cancelling and transparency, without reaching for your phone. Nothing and CMF; Sony and Galaxy Buds in a <a href="https://github.com/Leozz18/notch/releases/tag/v1.4.0-cuffie">test version</a>.</td>
   </tr>
 </table>
 
-<p align="center"><img src="assets/calendario.png" width="480" alt="Calendario"></p>
+<p align="center"><img src="assets/en/calendario.png" width="480" alt="Calendar"></p>
 
-**Calendario.** Tocca l'ora in alto a destra. Sfogli i mesi con la rotella e di ogni giorno vedi settimana, distanza da oggi e feste italiane.
+**Calendar.** Click the time at the top right. Scroll through the months with the wheel; each day shows its week number and how far it is from today.
 
-<p align="center"><img src="assets/volumi.png" width="480" alt="Volumi delle app"></p>
+<p align="center"><img src="assets/en/volumi.png" width="480" alt="App volumes"></p>
 
-**Volumi.** Tocca l'altoparlante in alto per regolare o silenziare ogni app che usa l'audio. I punti più chiari si muovono con il suono: vedi subito chi sta suonando.
+**Volumes.** Click the speaker at the top to adjust or mute each app that uses audio. The brighter dots move with the sound, so you can see at once what is playing.
 
-**Cuffie.** La scheda mostra solo ciò che le tue cuffie sanno fare. Nothing e CMF sono provate con le CMF Buds. **Sony e Galaxy Buds sono in prova**, in una [versione a parte](https://github.com/Leozz18/notch/releases/tag/v1.4.0-cuffie): il collegamento segue protocolli già ricostruiti da altri, ma non è ancora stato verificato su cuffie vere. Se le hai, [racconta come va](https://github.com/Leozz18/notch/issues) indicando il modello.
+**Earbuds.** The tab shows only what your earbuds can do. Nothing and CMF are tested with CMF Buds. **Sony and Galaxy Buds are in testing**, in a [separate version](https://github.com/Leozz18/notch/releases/tag/v1.4.0-cuffie): the connection follows protocols already worked out by others, but it has not been checked on real devices yet. If you own a pair, [tell us how it goes](https://github.com/Leozz18/notch/issues) and include the model.
 
-**Video.** Trascina sul notch un link di YouTube: si apre un player sempre in primo piano, da spostare e ridimensionare dove vuoi.
+**Video.** Drop a YouTube link on the notch to open an always-on-top player that you can move and resize freely.
 
-**Aspetto.** Quattro temi, cinque colori, tre dimensioni e tre posizioni. Le funzioni che non usi si possono spegnere.
+<details>
+<summary>Watch a 30-second video (Italian interface)</summary>
 
-**Lingua.** Italiano o inglese: la scegli al primo avvio e puoi cambiarla quando vuoi nelle impostazioni.
+https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
 
-<p align="center"><img src="assets/lingua.png" width="480" alt="Scelta della lingua al primo avvio"></p>
+</details>
 
-<p align="center"><img src="assets/impostazioni.png" width="620" alt="Finestra delle impostazioni"></p>
+**Look.** Four themes, five colours, three sizes and three positions. You can turn off the features you don't use.
 
-## Installazione
+**Language.** English or Italian: you choose the first time you open it, and you can change it any time in the settings.
 
-1. Scarica [`Notch.exe`](https://github.com/Leozz18/notch/releases/latest/download/Notch.exe) e mettilo in una cartella a tua scelta.
-2. Aprilo. Se Windows mostra un avviso, scegli **Ulteriori informazioni → Esegui comunque**: compare perché il programma non ha una firma digitale a pagamento.
-3. Scegli la lingua.
-4. Se Windows chiede il permesso di usare la rete, consentilo: serve solo a ricevere file dal telefono.
+<p align="center"><img src="assets/en/lingua.png" width="480" alt="Language choice on first launch"></p>
 
-Quando Notch è aperto trovi la sua icona vicino all'orologio. Clic con il tasto destro sull'icona o sul notch per aprire le impostazioni o chiuderlo. Per rimuoverlo, disattiva l'avvio automatico se l'avevi acceso, chiudilo, poi elimina il file e la cartella `%LOCALAPPDATA%\Notch`.
+<p align="center"><img src="assets/en/impostazioni.png" width="620" alt="Settings window"></p>
 
-**Requisiti:** Windows 11 a 64 bit. Il player usa WebView2, già presente nel sistema.
+## Install
 
-## Scambio con Android
+1. Download [`Notch.exe`](https://github.com/Leozz18/notch/releases/latest/download/Notch.exe) and put it in any folder.
+2. Open it. If Windows shows a warning, choose **More info → Run anyway**. It appears because the app has no paid code signature.
+3. Choose your language.
+4. If Windows asks for network access, allow it. It is only needed to receive files from your phone.
 
-Telefono e PC devono essere collegati allo stesso router, con il Bluetooth acceso.
+While Notch is running, its icon sits near the clock. Right-click the icon or the notch to open the settings or quit. To remove it, turn off **Start with Windows** if you had turned it on, quit it, then delete the file and the `%LOCALAPPDATA%\Notch` folder.
 
-| Dal telefono al PC | Dal PC al telefono |
+**Requirements:** 64-bit Windows 11. The player uses WebView2, which is already part of the system.
+
+## Sharing with Android
+
+The phone and the PC must be connected to the same router, with Bluetooth on.
+
+| From phone to PC | From PC to phone |
 |:--|:--|
-| Tocca **Condividi → Quick Share** | Trascina un file sul notch e lascialo su **Invia al telefono** |
-| Scegli il nome del PC | Scegli il telefono, oppure inquadra il codice QR |
-| Controlla il codice e premi **Accetta** sul notch | Conferma sul telefono |
+| Tap **Share → Quick Share** | Drag a file onto the notch and drop it on **Send to phone** |
+| Pick the name of your PC | Pick the phone, or scan the QR code |
+| Check the code and press **Accept** on the notch | Confirm on the phone |
 
-I file ricevuti finiscono in Download. Il trasferimento è cifrato e resta nella rete di casa. Da **Impostazioni → Telefono** scegli chi può trovare il PC. Le cartelle non si possono inviare.
+Received files go to Downloads. The transfer is encrypted and stays on your home network. In **Settings → Phone** you choose who can find the PC. Folders can't be sent.
 
-## Leggerezza
+## Performance
 
-Quando non succede niente il programma dorme: non ci sono controlli periodici in sottofondo e le funzioni spente non occupano risorse. Misurato su un PC con schermo a 144 Hz:
+When nothing is happening the app sleeps: it runs no periodic checks in the background, and features you turn off use no resources. Measured on a PC with a 144 Hz display:
 
 | | |
 |:--|:--|
-| CPU a riposo | meno dell'1% di un core |
-| Memoria | da 40 a 75 MB circa |
-| Animazioni | un fotogramma ogni 6,9 ms, cioè 144 al secondo |
+| CPU at rest | less than 1% of one core |
+| Memory | about 40 to 75 MB |
+| Animations | one frame every 6.9 ms, or 144 per second |
 
-Mentre guardi un video consuma di più, perché si accende il motore del browser. Si spegne del tutto quando chiudi il player.
+Playing a video uses more, because it starts the browser engine. The engine shuts down completely when you close the player.
 
 ## Privacy
 
-Notch non raccoglie dati e non richiede un account. Usa la rete solo per i video di YouTube che apri tu e per lo scambio con il telefono. Impostazioni, elenco dei file e appunti fissati restano sul PC, in `%LOCALAPPDATA%\Notch`; gli appunti non fissati spariscono alla chiusura.
+Notch collects no data and needs no account. It uses the network only for the YouTube videos you open and for sharing with your phone. Settings, the file list and pinned clipboard items stay on the PC, in `%LOCALAPPDATA%\Notch`; items that are not pinned disappear when you quit.
 
-## Compilare dal codice
+## Build
 
-Servono [Rust](https://rustup.rs) e gli strumenti C++ di Visual Studio con il Windows SDK.
+You need [Rust](https://rustup.rs) and the Visual Studio C++ tools with the Windows SDK.
 
 ```powershell
 git clone https://github.com/Leozz18/notch
@@ -114,35 +123,37 @@ cd notch
 cargo build --release
 ```
 
-Il programma è in `target\release\notch.exe`. `cargo test` esegue i test, e `notch.exe --demo --pin` apre una prova con dati finti.
+The program is in `target\release\notch.exe`. `cargo test` runs the tests, and `notch.exe --demo --pin` opens a demo with made-up data.
 
 <details>
-<summary>Com'è organizzato il codice</summary>
+<summary>How the code is organised</summary>
 
-| File | Compito |
+| File | Purpose |
 |:--|:--|
-| `main.rs`, `app.rs` | finestra, stato e disegno del notch |
-| `gfx.rs`, `dots.rs`, `anim.rs` | Direct2D, caratteri a punti, molle |
-| `media.rs`, `audio.rs` | musica, volume |
-| `buds.rs`, `sony.rs`, `samsung.rs` | collegamento con le cuffie, lingua di ogni marca |
-| `files.rs`, `clip.rs`, `link.rs` | trascinamento, appunti, riconoscimento dei link |
-| `video.rs`, `video.html` | player di YouTube |
-| `quick.rs`, `radar.rs`, `share.rs` | protocollo Quick Share, ricerca dei telefoni, scambi |
-| `crypto.rs`, `proto.rs` | cifratura con le funzioni di Windows, messaggi |
-| `timer.rs`, `chime.rs` | conto alla rovescia, suono |
-| `mixer.rs`, `sessions.rs` | volumi delle app, sessioni audio di Windows |
-| `calendar.rs` | calendario e feste |
-| `tray.rs` | icona vicino all'orologio |
-| `panel.rs`, `settings.rs`, `lang.rs` | impostazioni, lingue |
+| `main.rs`, `app.rs` | window, state and drawing of the notch |
+| `gfx.rs`, `dots.rs`, `anim.rs` | Direct2D, dot-matrix characters, springs |
+| `media.rs`, `audio.rs` | music, volume |
+| `buds.rs`, `sony.rs`, `samsung.rs` | earbuds connection, one protocol per brand |
+| `files.rs`, `clip.rs`, `link.rs` | drag and drop, clipboard, link detection |
+| `video.rs`, `video.html` | YouTube player |
+| `quick.rs`, `radar.rs`, `share.rs` | Quick Share protocol, phone discovery, transfers |
+| `crypto.rs`, `proto.rs` | encryption through Windows functions, messages |
+| `timer.rs`, `chime.rs` | countdown, sound |
+| `mixer.rs`, `sessions.rs` | app volumes, Windows audio sessions |
+| `calendar.rs` | calendar and holidays |
+| `tray.rs` | icon near the clock |
+| `panel.rs`, `settings.rs`, `lang.rs` | settings, languages |
 
 </details>
 
-## Ringraziamenti
+Found a bug or have an idea? [Open an issue](https://github.com/Leozz18/notch/issues).
 
-- [V-Notch](https://github.com/w0otdev/V-Notch), da cui è nata l'idea.
-- [NearDrop](https://github.com/grishka/NearDrop), per la descrizione pubblica del protocollo Quick Share.
-- Le librerie elencate in [THIRD-PARTY.md](THIRD-PARTY.md).
+## Credits
 
-Progetto indipendente, non collegato a Nothing, CMF, Sony, Samsung, Google o Microsoft. I marchi appartengono ai rispettivi proprietari.
+- [V-Notch](https://github.com/w0otdev/V-Notch), where the idea came from.
+- [NearDrop](https://github.com/grishka/NearDrop), for its public description of the Quick Share protocol.
+- The libraries listed in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Distribuito con [licenza MIT](LICENSE).
+Independent project, not affiliated with Nothing, CMF, Sony, Samsung, Google or Microsoft. Trademarks belong to their owners.
+
+Released under the [MIT license](LICENSE).
