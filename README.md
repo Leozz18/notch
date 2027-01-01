@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
   </tr>
   <tr>
     <td><img src="assets/timer.png" alt="Scheda Timer"><br><b>Timer</b><br>Fino a cinque insieme, ognuno con il suo colore e, se vuoi, un nome. Da 5 secondi a 3 ore, alla fine suona.</td>
-    <td><img src="assets/cuffie.png" alt="Scheda Cuffie"><br><b>Cuffie CMF</b><br>Batteria, riduzione del rumore e trasparenza, senza aprire il telefono. Provato con le CMF Buds.</td>
+    <td><img src="assets/cuffie.png" alt="Scheda Cuffie"><br><b>Cuffie</b><br>Batteria, riduzione del rumore e trasparenza, senza aprire il telefono. Nothing e CMF; Sony e Galaxy Buds in una <a href="https://github.com/Leozz18/notch/releases/tag/v1.4.0-cuffie">versione di prova</a>.</td>
   </tr>
 </table>
 
@@ -52,6 +52,8 @@ https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
 <p align="center"><img src="assets/volumi.png" width="480" alt="Volumi delle app"></p>
 
 **Volumi.** Tocca l'altoparlante in alto per regolare o silenziare ogni app che usa l'audio. I punti più chiari si muovono con il suono: vedi subito chi sta suonando.
+
+**Cuffie.** La scheda mostra solo ciò che le tue cuffie sanno fare. Nothing e CMF sono provate con le CMF Buds. **Sony e Galaxy Buds sono in prova**, in una [versione a parte](https://github.com/Leozz18/notch/releases/tag/v1.4.0-cuffie): il collegamento segue protocolli già ricostruiti da altri, ma non è ancora stato verificato su cuffie vere. Se le hai, [racconta come va](https://github.com/Leozz18/notch/issues) indicando il modello.
 
 **Video.** Trascina sul notch un link di YouTube: si apre un player sempre in primo piano, da spostare e ridimensionare dove vuoi.
 
@@ -121,7 +123,8 @@ Il programma è in `target\release\notch.exe`. `cargo test` esegue i test, e `no
 |:--|:--|
 | `main.rs`, `app.rs` | finestra, stato e disegno del notch |
 | `gfx.rs`, `dots.rs`, `anim.rs` | Direct2D, caratteri a punti, molle |
-| `media.rs`, `audio.rs`, `buds.rs` | musica, volume, cuffie |
+| `media.rs`, `audio.rs` | musica, volume |
+| `buds.rs`, `sony.rs`, `samsung.rs` | collegamento con le cuffie, lingua di ogni marca |
 | `files.rs`, `clip.rs`, `link.rs` | trascinamento, appunti, riconoscimento dei link |
 | `video.rs`, `video.html` | player di YouTube |
 | `quick.rs`, `radar.rs`, `share.rs` | protocollo Quick Share, ricerca dei telefoni, scambi |
@@ -140,6 +143,6 @@ Il programma è in `target\release\notch.exe`. `cargo test` esegue i test, e `no
 - [NearDrop](https://github.com/grishka/NearDrop), per la descrizione pubblica del protocollo Quick Share.
 - Le librerie elencate in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Progetto indipendente, non collegato a Nothing, CMF, Google o Microsoft. I marchi appartengono ai rispettivi proprietari.
+Progetto indipendente, non collegato a Nothing, CMF, Sony, Samsung, Google o Microsoft. I marchi appartengono ai rispettivi proprietari.
 
 Distribuito con [licenza MIT](LICENSE).

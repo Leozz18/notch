@@ -36,7 +36,7 @@ The video shows the Italian interface; the app is also in English.
   </tr>
   <tr>
     <td><img src="assets/en/timer.png" alt="Timer tab"><br><b>Timer</b><br>Up to five at once, each with its own colour and, if you like, a name. From 5 seconds to 3 hours, with a chime at the end.</td>
-    <td><img src="assets/en/cuffie.png" alt="Earbuds tab"><br><b>CMF earbuds</b><br>Battery, noise cancelling and transparency, without reaching for your phone. Tested with CMF Buds.</td>
+    <td><img src="assets/en/cuffie.png" alt="Earbuds tab"><br><b>Earbuds</b><br>Battery, noise cancelling and transparency, without reaching for your phone. Nothing and CMF; Sony and Galaxy Buds in a <a href="https://github.com/Leozz18/notch/releases/tag/v1.4.0-cuffie">test version</a>.</td>
   </tr>
 </table>
 
@@ -47,6 +47,8 @@ The video shows the Italian interface; the app is also in English.
 <p align="center"><img src="assets/en/volumi.png" width="480" alt="App volumes"></p>
 
 **Volumes.** Click the speaker at the top to adjust or mute each app that uses audio. The brighter dots move with the sound, so you can see at once what is playing.
+
+**Earbuds.** The tab shows only what your earbuds can do. Nothing and CMF are tested with CMF Buds. **Sony and Galaxy Buds are in testing**, in a [separate version](https://github.com/Leozz18/notch/releases/tag/v1.4.0-cuffie): the connection follows protocols already worked out by others, but it has not been checked on real devices yet. If you own a pair, [tell us how it goes](https://github.com/Leozz18/notch/issues) and include the model.
 
 **Video.** Drop a YouTube link on the notch to open an always-on-top player that you can move and resize freely.
 
@@ -103,6 +105,6 @@ The program is in `target\release\notch.exe`.
 - [NearDrop](https://github.com/grishka/NearDrop), for its public description of the Quick Share protocol.
 - The libraries listed in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Independent project, not affiliated with Nothing, CMF, Google or Microsoft. Trademarks belong to their owners.
+Independent project, not affiliated with Nothing, CMF, Sony, Samsung, Google or Microsoft. Trademarks belong to their owners.
 
 Released under the [MIT license](LICENSE).

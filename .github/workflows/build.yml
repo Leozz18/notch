@@ -29,5 +29,13 @@ jobs:
           Copy-Item target/release/notch.exe Notch.exe
           $hash = (Get-FileHash Notch.exe -Algorithm SHA256).Hash.ToLower()
           "$hash  Notch.exe" | Set-Content Notch.exe.sha256
-          gh release create $env:GITHUB_REF_NAME Notch.exe Notch.exe.sha256 THIRD-PARTY.md --title "Notch $env:GITHUB_REF_NAME" --notes-file .github/release.md
+          # I tag con un trattino sono versioni di prova: non diventano l'ultima.
+          $extra = if ($env:GITHUB_REF_NAME -like '*-cuffie') {
+            '--prerelease', '--title', "Notch ${env:GITHUB_REF_NAME}: cuffie Sony e Samsung (in prova)", '--notes-file', '.github/release-cuffie.md'
+          } elseif ($env:GITHUB_REF_NAME -like '*-*') {
+            '--prerelease', '--title', "Notch $env:GITHUB_REF_NAME", '--notes-file', '.github/release.md'
+          } else {
+            '--title', "Notch $env:GITHUB_REF_NAME", '--notes-file', '.github/release.md'
+          }
+          gh release create $env:GITHUB_REF_NAME Notch.exe Notch.exe.sha256 THIRD-PARTY.md @extra
           if ($LASTEXITCODE) { exit 1 }

@@ -296,10 +296,6 @@ fn noise(a: Anc) -> Noise {
     }
 }
 
-fn segment_of(n: Noise) -> f32 {
-    SEGMENTS.iter().position(|s| s.0 == n).unwrap_or(0) as f32
-}
-
 fn minutes(secs: f64) -> String {
     let s = secs.max(0.0) as u64;
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
@@ -374,6 +370,15 @@ impl App {
         self.buds.link == Link::Connected
     }
 
+    /// Solo le scelte che queste cuffie hanno.
+    fn segments(&self) -> Vec<(Noise, Text)> {
+        SEGMENTS.into_iter().filter(|s| self.buds.noise.iter().any(|a| noise(*a) == s.0)).collect()
+    }
+
+    fn levels(&self) -> Vec<(Anc, Text)> {
+        LEVELS.into_iter().filter(|l| self.buds.levels.contains(&l.0)).collect()
+    }
+
     fn resting(&self) -> View {
         match self.cover {
             Cover::Fullscreen => View::Gone,
@@ -407,7 +412,8 @@ impl App {
             View::Moving => (264.0, 32.0),
             View::Toast => (248.0, 40.0),
             View::Buds if !self.connected() => (PANEL, 112.0),
-            View::Buds if self.buds.anc.map(noise) == Some(Noise::Cancelling) => (PANEL, 230.0),
+            View::Buds if self.buds.noise.is_empty() => (PANEL, 138.0),
+            View::Buds if !self.buds.levels.is_empty() && self.buds.anc.map(noise) == Some(Noise::Cancelling) => (PANEL, 230.0),
             View::Buds => (PANEL, 190.0),
             View::Music => (PANEL, 196.0),
             View::Timer => (PANEL, self.timer.height()),
@@ -487,12 +493,13 @@ impl App {
 
     pub fn set_buds(&mut self, b: Buds, now: Instant) {
         let was = self.connected();
-        if b.anc != self.buds.anc
-            && let Some(a) = b.anc
+        let old = std::mem::replace(&mut self.buds, b);
+        let other = self.buds.noise != old.noise;
+        if (other || self.buds.anc != old.anc)
+            && let Some(a) = self.buds.anc
         {
-            self.show_noise(a, now, was);
+            self.show_noise(a, now, was && !other);
         }
-        self.buds = b;
         if self.connected() && !was && !self.view.is_panel() {
             self.toast = Some((format!("{} {}", self.buds.name, tr(["collegate", "connected"])), None, now + TOAST));
             self.tint = None;
@@ -502,7 +509,8 @@ impl App {
 
     fn show_noise(&mut self, a: Anc, _now: Instant, animate: bool) {
         let n = noise(a);
-        if n == Noise::Cancelling {
+        let leveled = n == Noise::Cancelling && !self.buds.levels.is_empty();
+        if leveled {
             self.level = a;
         }
         // Riparte da ciò che si vede, anche a metà di un'altra trasformazione.
@@ -510,8 +518,8 @@ impl App {
         self.to = dots::field(n);
         self.morph = Spring::new(0.0);
         self.morph.target = 1.0;
-        self.segment.target = segment_of(n);
-        self.levels.target = (n == Noise::Cancelling) as u8 as f32;
+        self.segment.target = self.segments().iter().position(|s| s.0 == n).unwrap_or(0) as f32;
+        self.levels.target = leveled as u8 as f32;
         if !animate {
             self.morph.snap();
             self.segment.snap();
@@ -756,13 +764,16 @@ impl App {
                 (CONNECT.has(x, y) && self.buds.link != Link::Connecting).then_some(Action::Connect)
             }
             View::Buds => {
-                if SEGMENT.has(x, y) {
-                    let i = ((x - SEGMENT.x) / (SEGMENT.w / 3.0)) as usize;
-                    return Some(Action::Noise(SEGMENTS[i.min(2)].0));
+                if !(SEGMENT.x..SEGMENT.x + SEGMENT.w).contains(&x) {
+                    return None;
                 }
-                let on = self.levels.target > 0.5 && y >= 182.0;
-                (on && (SEGMENT.x..SEGMENT.x + SEGMENT.w).contains(&x))
-                    .then(|| Action::Level(LEVELS[((x - 16.0) / 112.0) as usize].0))
+                let cell = |n: usize| (((x - SEGMENT.x) / SEGMENT.w * n as f32) as usize).min(n.saturating_sub(1));
+                if SEGMENT.has(x, y) {
+                    let s = self.segments();
+                    return s.get(cell(s.len())).map(|s| Action::Noise(s.0));
+                }
+                let l = self.levels();
+                (self.levels.target > 0.5 && y >= 182.0).then(|| l.get(cell(l.len())).map(|l| Action::Level(l.0)))?
             }
             View::Music => BUTTONS
                 .iter()
@@ -980,7 +991,8 @@ impl App {
             Action::Noise(n) => Some(match n {
                 Noise::Off => Anc::Off,
                 Noise::Transparency => Anc::Transparency,
-                Noise::Cancelling => self.level,
+                Noise::Cancelling if self.buds.levels.contains(&self.level) => self.level,
+                Noise::Cancelling => Anc::High,
             })
             .map(|m| self.choose(m, now)),
             Action::Level(m) => Some(self.choose(m, now)),
@@ -1407,7 +1419,7 @@ impl App {
         let (title, hint, label) = match self.buds.link {
             Link::NotPaired => (tr(["Cuffie non abbinate", "Earbuds not paired"]), tr(["Abbinale una volta a Windows via Bluetooth", "Pair them once in Windows Bluetooth settings"]), tr(["Abbina", "Pair"])),
             Link::Connecting => (tr(["Collegamento in corso", "Connecting"]), tr(["Tieni le cuffie vicino al PC", "Keep the earbuds near your PC"]), tr(["Attendi", "Wait"])),
-            _ => (tr(["Cuffie non collegate", "Earbuds not connected"]), tr(["Apri la custodia vicino al PC", "Open the case near your PC"]), tr(["Collega", "Connect"])),
+            _ => (tr(["Cuffie non collegate", "Earbuds not connected"]), tr(["Accendile o apri la custodia vicino al PC", "Turn them on or open the case near your PC"]), tr(["Collega", "Connect"])),
         };
         g.text(title, rect(22.0, 56.0, 330.0, 20.0), 14.0, true, Align::Left, fg());
         g.text(hint, rect(22.0, 77.0, 330.0, 18.0), 12.0, false, Align::Left, muted());
@@ -1421,24 +1433,32 @@ impl App {
             let me = i == FIELD_N / 2;
             g.dot(x, y, if me { 8.0 } else { d.size }, if me { accent() } else { bg().mix(fg(), d.light) });
         }
-        for (i, name) in [tr(["Sinistra", "Left"]), tr(["Destra", "Right"]), tr(["Custodia", "Case"])].into_iter().enumerate() {
-            let x = 290.0 + i as f32 * 60.0;
+        let parts: &[Text] = match self.buds.solo {
+            true => &[["Batteria", "Battery"]],
+            false => &[["Sinistra", "Left"], ["Destra", "Right"], ["Custodia", "Case"]],
+        };
+        for (i, name) in parts.iter().enumerate() {
+            let x = 290.0 + (i + 3 - parts.len()) as f32 * 60.0;
             let p = self.buds.battery[i];
             let s = p.map_or("--".into(), |p| p.to_string());
             let c = if p.is_some_and(|p| p <= 15) { accent() } else { fg() };
             // Con tre cifre serve un passo più stretto per restare in colonna.
             g.digits(&s, x, 70.0, if s.len() > 2 { 2.4 } else { 3.2 }, c);
             g.row(x, 95.0, 5, p.map_or(0, |p| dots::level(p, 5)), 5.0, 8.0, c);
-            g.text(name, rect(x, 104.0, 60.0, 16.0), 11.0, false, Align::Left, muted());
+            g.text(tr(*name), rect(x, 104.0, 60.0, 16.0), 11.0, false, Align::Left, muted());
         }
-        let cell = SEGMENT.w / 3.0;
+        let segments = self.segments();
+        if segments.is_empty() {
+            return;
+        }
+        let cell = SEGMENT.w / segments.len() as f32;
         g.fill(SEGMENT, 18.0, surface());
         let known = self.buds.anc.is_some();
         if known {
-            let x = SEGMENT.x + self.segment.x.clamp(0.0, 2.0) * cell;
+            let x = SEGMENT.x + self.segment.x.clamp(0.0, segments.len() as f32 - 1.0) * cell;
             g.fill(rect(x, SEGMENT.y, cell, SEGMENT.h), 18.0, fg());
         }
-        for (i, (n, name)) in SEGMENTS.into_iter().enumerate() {
+        for (i, (n, name)) in segments.into_iter().enumerate() {
             let near = if known { 1.0 - (self.segment.x - i as f32).abs() } else { 0.0 };
             let c = self.lit(Action::Noise(n), fg(), fg().mix(bg(), 0.2)).mix(bg(), near);
             g.text(tr(name), rect(SEGMENT.x + i as f32 * cell, SEGMENT.y, cell, SEGMENT.h), 13.0, true, Align::Center, c);
@@ -1447,12 +1467,14 @@ impl App {
         if shown > 0.01 {
             let base = g.alpha;
             g.alpha = base * shown;
-            for (i, (a, name)) in LEVELS.into_iter().enumerate() {
-                let r = rect(16.0 + i as f32 * 112.0, 190.0, 112.0, 24.0);
+            let levels = self.levels();
+            let w = SEGMENT.w / levels.len().max(1) as f32;
+            for (i, (a, name)) in levels.into_iter().enumerate() {
+                let r = rect(SEGMENT.x + i as f32 * w, 190.0, w, 24.0);
                 let on = self.level == a;
                 let c = if on { fg() } else { self.lit(Action::Level(a), muted(), fg()) };
                 if on {
-                    g.dot(r.x + 34.0, 202.0, 6.0, accent());
+                    g.dot(r.x + r.w / 2.0 - 22.0, 202.0, 6.0, accent());
                 }
                 let shift = if on { 8.0 } else { 0.0 };
                 g.text(tr(name), rect(r.x + shift, r.y, r.w, r.h), 12.0, true, Align::Center, c);
@@ -1716,7 +1738,7 @@ mod tests {
     }
 
     fn linked() -> Buds {
-        Buds { link: Link::Connected, name: "CMF Buds".into(), battery: [Some(82), Some(79), Some(64)], anc: Some(Anc::High) }
+        Buds { link: Link::Connected, name: "CMF Buds".into(), battery: [Some(82), Some(79), Some(64)], anc: Some(Anc::High), ..Default::default() }
     }
 
     fn at(r: Rect) -> (f32, f32) {
@@ -1795,6 +1817,27 @@ mod tests {
         assert_eq!(a.buds.anc, Some(Anc::Low));
         assert_eq!(press(&mut a, 0.0), Anc::Off);
         assert_eq!(press(&mut a, 2.0), Anc::Low, "ricorda l'ultima intensità");
+    }
+
+    #[test]
+    fn si_vede_solo_cio_che_le_cuffie_hanno() {
+        let (mut a, t) = app();
+        a.click(260.0, 20.0, t);
+        let mut show = |b: Buds| {
+            a.set_buds(b, t);
+            a.go(View::Buds, t);
+            a.snap();
+            let x = |a: &App, x: f32, y: f32| a.hit(20.0 + x, TOP + y);
+            (a.h.target, x(&a, 30.0, 150.0), x(&a, 440.0, 150.0), x(&a, 30.0, 200.0), x(&a, 440.0, 200.0))
+        };
+        let [off, clear, quiet] = [Noise::Off, Noise::Transparency, Noise::Cancelling].map(|n| Some(Action::Noise(n)));
+        let [low, high, smart] = [Anc::Low, Anc::High, Anc::Adaptive].map(|l| Some(Action::Level(l)));
+        assert_eq!(show(linked()), (230.0, off, quiet, low, smart));
+        assert_eq!(show(Buds { levels: &[], ..linked() }), (190.0, off, quiet, None, None));
+        assert_eq!(show(Buds { levels: &[Anc::Low, Anc::High], ..linked() }), (230.0, off, quiet, low, high));
+        let ambient = Buds { noise: buds::NOISE_AMBIENT, levels: &[], anc: Some(Anc::Transparency), ..linked() };
+        assert_eq!(show(ambient), (190.0, off, clear, None, None));
+        assert_eq!(show(Buds { noise: &[], levels: &[], anc: None, ..linked() }), (138.0, None, None, None, None));
     }
 
     #[test]

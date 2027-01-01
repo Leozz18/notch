@@ -10,6 +10,8 @@ Notch include queste librerie. Le versioni esatte sono in `Cargo.lock`.
 | [thiserror](https://github.com/dtolnay/thiserror) | David Tolnay | MIT o Apache-2.0 |
 | [WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) | Copyright (C) Microsoft Corporation | BSD a 3 clausole |
 
+Il collegamento con le cuffie Sony segue il protocollo ricostruito da [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient), Copyright (c) 2026 mos9527, Amr Satrio and other contributors, licenza MIT. Da lì vengono anche i pacchetti registrati usati nei test.
+
 ## Licenza MIT
 
 ```text

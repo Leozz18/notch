@@ -1,9 +1,12 @@
-//! Collegamento con le cuffie Nothing/CMF via RFCOMM.
+//! Collegamento con le cuffie via RFCOMM, e lingua delle Nothing/CMF.
+//! Le altre marche sono in `sony.rs` e `samsung.rs`.
 //!
-//! Pacchetto: 55 60 01 | comando LE | lunghezza | 00 | id | dati | CRC16-Modbus LE.
+//! Pacchetto Nothing/CMF: 55 60 01 | comando LE | lunghezza | 00 | id | dati | CRC16-Modbus LE.
 //! Nelle richieste il CRC copre intestazione e dati, nelle risposte solo i dati.
 //! Nessun ciclo di controllo: quando sono collegate, tutto dorme finché arriva qualcosa.
 
+use crate::samsung::{self, Samsung};
+use crate::sony::{self, Sony};
 use crate::{Event, Ui};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
@@ -57,13 +60,38 @@ pub enum Link {
     Connected,
 }
 
-#[derive(Clone, PartialEq, Debug, Default)]
+pub const NOISE_ALL: &[Anc] = &[Anc::Off, Anc::Transparency, Anc::High];
+pub const NOISE_AMBIENT: &[Anc] = &[Anc::Off, Anc::Transparency];
+pub const NOISE_CANCEL: &[Anc] = &[Anc::Off, Anc::High];
+const LEVELS_ALL: &[Anc] = &[Anc::Low, Anc::Mid, Anc::High, Anc::Adaptive];
+
+#[derive(Clone, PartialEq, Debug)]
 pub struct Buds {
     pub link: Link,
     pub name: String,
     /// Sinistra, destra, custodia: percentuale.
     pub battery: [Option<u8>; 3],
     pub anc: Option<Anc>,
+    /// Scelte che queste cuffie hanno; `High` sta per riduzione.
+    pub noise: &'static [Anc],
+    /// Intensità della riduzione; vuoto se non si può scegliere.
+    pub levels: &'static [Anc],
+    /// Una sola batteria, come nelle cuffie ad archetto.
+    pub solo: bool,
+}
+
+impl Default for Buds {
+    fn default() -> Self {
+        Self {
+            link: Link::default(),
+            name: String::new(),
+            battery: [None; 3],
+            anc: None,
+            noise: NOISE_ALL,
+            levels: LEVELS_ALL,
+            solo: false,
+        }
+    }
 }
 
 impl Buds {
@@ -91,10 +119,26 @@ impl Buds {
     }
 }
 
+/// Pacchetti da mandare, uno per invio: alcune cuffie non leggono quelli uniti.
+pub type Out = Vec<Vec<u8>>;
+
+/// La lingua di una marca: legge ciò che arriva e prepara le risposte.
+pub trait Talk {
+    fn hello(&mut self, s: &mut Buds, out: &mut Out);
+    fn feed(&mut self, bytes: &[u8], s: &mut Buds, out: &mut Out);
+    fn set(&mut self, m: Anc, out: &mut Out);
+    /// Chiamata quando per un po' non succede nulla.
+    fn tick(&mut self, out: &mut Out);
+    /// Attesa più breve del solito, se aspetta una risposta.
+    fn pause(&self) -> Option<Duration> {
+        None
+    }
+}
+
 pub enum Command {
     Connect,
     SetAnc(Anc),
-    Frame(u32, u16, Vec<u8>),
+    Bytes(u32, Vec<u8>),
     Closed(u32),
     Stop,
 }
@@ -153,7 +197,66 @@ fn is_ours(name: &str) -> bool {
         && !n.contains(" phone")
 }
 
+#[derive(Default)]
+struct Nothing {
+    buf: Vec<u8>,
+    op: u8,
+}
+
+impl Nothing {
+    fn ask(&mut self, cmd: u16, data: &[u8], out: &mut Out) {
+        self.op = self.op.wrapping_add(1);
+        out.push(build(cmd, data, self.op));
+    }
+}
+
+impl Talk for Nothing {
+    fn hello(&mut self, _: &mut Buds, out: &mut Out) {
+        self.ask(GET_BATTERY, &[], out);
+        self.ask(GET_ANC, &[], out);
+    }
+
+    fn feed(&mut self, bytes: &[u8], s: &mut Buds, _: &mut Out) {
+        self.buf.extend_from_slice(bytes);
+        for (cmd, data) in drain_frames(&mut self.buf) {
+            s.apply(cmd, &data);
+        }
+    }
+
+    fn set(&mut self, m: Anc, out: &mut Out) {
+        // Rilegge subito: a schermo resta ciò che le cuffie confermano.
+        self.ask(SET_ANC, &[1, m as u8, 0], out);
+        self.ask(GET_ANC, &[], out);
+    }
+
+    fn tick(&mut self, out: &mut Out) {
+        self.ask(GET_BATTERY, &[], out);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Brand {
+    Samsung,
+    Sony,
+    Nothing,
+}
+
+fn brand(name: &str) -> Option<Brand> {
+    let n = name.to_lowercase();
+    let n = n.strip_prefix("le_").unwrap_or(&n);
+    if is_ours(name) {
+        Some(Brand::Nothing)
+    } else if ["wh-", "wf-", "wi-", "linkbuds", "ult wear"].iter().any(|p| n.starts_with(p)) {
+        Some(Brand::Sony)
+    } else if samsung::is_ours(name) {
+        Some(Brand::Samsung)
+    } else {
+        None
+    }
+}
+
 struct Device {
+    brand: Brand,
     addr: u64,
     name: String,
     connected: bool,
@@ -176,8 +279,11 @@ fn find_device() -> Option<Device> {
             let len = info.szName.iter().position(|c| *c == 0).unwrap_or(info.szName.len());
             let name = String::from_utf16_lossy(&info.szName[..len]);
             let connected = info.fConnected.as_bool();
-            if is_ours(&name) && best.as_ref().is_none_or(|b| connected && !b.connected) {
-                best = Some(Device { addr: info.Address.Anonymous.ullLong, name, connected });
+            // Prima chi è collegato; a parità, l'ordine delle marche.
+            if let Some(brand) = brand(&name)
+                && best.as_ref().is_none_or(|b| (connected, brand) > (b.connected, b.brand))
+            {
+                best = Some(Device { brand, addr: info.Address.Anonymous.ullLong, name, connected });
             }
             if BluetoothFindNextDevice(find, &mut info).is_err() {
                 break;
@@ -191,30 +297,40 @@ fn find_device() -> Option<Device> {
 struct Conn {
     socket: SOCKET,
     generation: u32,
-    op: u8,
+    talk: Box<dyn Talk>,
 }
 
 impl Conn {
-    fn open(addr: u64, generation: u32, tx: &Sender<Command>) -> Option<Self> {
-        let socket = Self::dial(addr, SERVICE, 0).or_else(|| Self::dial(addr, GUID::zeroed(), FALLBACK_CHANNEL))?;
+    fn open(d: &Device, generation: u32, tx: &Sender<Command>) -> Option<Self> {
+        let (socket, talk): (_, Box<dyn Talk>) = match d.brand {
+            Brand::Nothing => {
+                let s = Self::dial(d.addr, SERVICE, 0).or_else(|| Self::dial(d.addr, GUID::zeroed(), FALLBACK_CHANNEL))?;
+                (s, Box::new(Nothing::default()))
+            }
+            Brand::Sony => match Self::dial(d.addr, sony::SERVICE, 0) {
+                Some(s) => (s, Box::new(Sony::new(false))),
+                None => (Self::dial(d.addr, sony::SERVICE_OLD, 0)?, Box::new(Sony::new(true))),
+            },
+            Brand::Samsung => {
+                let t = Samsung::new(&d.name);
+                (Self::dial(d.addr, t.service(), 0)?, Box::new(t))
+            }
+        };
         let (raw, tx) = (socket.0, tx.clone());
         std::thread::spawn(move || {
-            let (mut buf, mut chunk) = (Vec::new(), [0u8; 512]);
+            let mut chunk = [0u8; 512];
             loop {
                 let n = unsafe { recv(SOCKET(raw), &mut chunk, SEND_RECV_FLAGS(0)) };
                 if n <= 0 {
                     break;
                 }
-                buf.extend_from_slice(&chunk[..n as usize]);
-                for (cmd, data) in drain_frames(&mut buf) {
-                    if tx.send(Command::Frame(generation, cmd, data)).is_err() {
-                        return;
-                    }
+                if tx.send(Command::Bytes(generation, chunk[..n as usize].to_vec())).is_err() {
+                    return;
                 }
             }
             let _ = tx.send(Command::Closed(generation));
         });
-        Some(Self { socket, generation, op: 0 })
+        Some(Self { socket, generation, talk })
     }
 
     fn dial(addr: u64, service: GUID, port: u32) -> Option<SOCKET> {
@@ -230,10 +346,8 @@ impl Conn {
         }
     }
 
-    fn send(&mut self, cmd: u16, data: &[u8]) -> bool {
-        self.op = self.op.wrapping_add(1);
-        let p = build(cmd, data, self.op);
-        unsafe { send(self.socket, &p, SEND_RECV_FLAGS(0)) == p.len() as i32 }
+    fn send(&self, out: &Out) -> bool {
+        out.iter().all(|p| unsafe { send(self.socket, p, SEND_RECV_FLAGS(0)) == p.len() as i32 })
     }
 }
 
@@ -276,23 +390,16 @@ fn run(ui: Ui, rx: Receiver<Command>, tx: Sender<Command>) {
         }
         let asked = matches!(msg, Some(Command::Connect));
         let mut lost = false;
-        match msg {
-            Some(Command::Frame(g, cmd, data)) if conn.as_ref().is_some_and(|c| c.generation == g) => {
-                state.apply(cmd, &data);
+        if let Some(c) = &mut conn {
+            let mut out = Out::new();
+            match msg {
+                Some(Command::Bytes(g, data)) if c.generation == g => c.talk.feed(&data, &mut state, &mut out),
+                Some(Command::Closed(g)) => lost = c.generation == g,
+                Some(Command::SetAnc(m)) => c.talk.set(m, &mut out),
+                Some(_) => {}
+                None => c.talk.tick(&mut out),
             }
-            Some(Command::Closed(g)) => lost = conn.as_ref().is_some_and(|c| c.generation == g),
-            Some(Command::SetAnc(m)) => {
-                if let Some(c) = &mut conn {
-                    // Rilegge subito: a schermo resta ciò che le cuffie confermano.
-                    lost = !(c.send(SET_ANC, &[1, m as u8, 0]) && c.send(GET_ANC, &[]));
-                }
-            }
-            Some(_) => {}
-            None => {
-                if let Some(c) = &mut conn {
-                    lost = !c.send(GET_BATTERY, &[]);
-                }
-            }
+            lost = lost || !c.send(&out);
         }
         if lost {
             conn = None;
@@ -303,20 +410,20 @@ fn run(ui: Ui, rx: Receiver<Command>, tx: Sender<Command>) {
             match find_device() {
                 None => state = Buds::default(),
                 Some(d) => {
-                    state.name = d.name;
-                    state.link = Link::Disconnected;
+                    state = Buds { link: Link::Disconnected, name: d.name.clone(), ..Default::default() };
                     if d.connected || asked {
                         if asked {
                             state.link = Link::Connecting;
                             ui.send(Event::Buds(state.clone()));
                         }
                         generation += 1;
-                        conn = Conn::open(d.addr, generation, &tx);
+                        conn = Conn::open(&d, generation, &tx);
                         state.link = if conn.is_some() { Link::Connected } else { Link::Disconnected };
                         failures = if conn.is_some() { 0 } else { failures + 1 };
                         if let Some(c) = &mut conn {
-                            c.send(GET_BATTERY, &[]);
-                            c.send(GET_ANC, &[]);
+                            let mut out = Vec::new();
+                            c.talk.hello(&mut state, &mut out);
+                            c.send(&out);
                         }
                         if asked && conn.is_none() {
                             ui.send(Event::Buds(state.clone()));
@@ -325,7 +432,10 @@ fn run(ui: Ui, rx: Receiver<Command>, tx: Sender<Command>) {
                 }
             }
         }
-        wait = Duration::from_secs(if conn.is_some() { 300 } else { 10 << failures.min(3) });
+        wait = match &conn {
+            Some(c) => c.talk.pause().unwrap_or(Duration::from_secs(300)),
+            None => Duration::from_secs(10 << failures.min(3)),
+        };
         if state != before || asked {
             ui.send(Event::Buds(state.clone()));
         }
@@ -336,7 +446,16 @@ fn run(ui: Ui, rx: Receiver<Command>, tx: Sender<Command>) {
 pub fn spawn_demo(ui: Ui) -> Sender<Command> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
-        let mut s = Buds { link: Link::Disconnected, name: "CMF Buds".into(), ..Default::default() };
+        // NOTCH_CUFFIE sceglie quali cuffie fingere.
+        let like: (&str, &[Anc], &[Anc], bool) = match std::env::var("NOTCH_CUFFIE").as_deref() {
+            Ok("sony") => ("WH-1000XM5", NOISE_ALL, &[], true),
+            Ok("fe") => ("Galaxy Buds FE", NOISE_ALL, &[Anc::Low, Anc::High], false),
+            Ok("plus") => ("Galaxy Buds+", NOISE_AMBIENT, &[], false),
+            Ok("clip") => ("LinkBuds Clip", &[], &[], false),
+            _ => ("CMF Buds", NOISE_ALL, LEVELS_ALL, false),
+        };
+        let (name, noise, levels, solo) = like;
+        let mut s = Buds { name: name.into(), noise, levels, solo, link: Link::Disconnected, ..Default::default() };
         ui.send(Event::Buds(s.clone()));
         while let Ok(cmd) = rx.recv() {
             match cmd {
@@ -346,8 +465,8 @@ pub fn spawn_demo(ui: Ui) -> Sender<Command> {
                     std::thread::sleep(Duration::from_millis(600));
                     s = Buds {
                         link: Link::Connected,
-                        battery: [Some(82), Some(79), Some(64)],
-                        anc: Some(Anc::High),
+                        battery: if solo { [Some(82), None, None] } else { [Some(82), Some(79), Some(64)] },
+                        anc: noise.last().copied(),
                         ..s
                     };
                 }
@@ -407,6 +526,25 @@ mod tests {
     }
 
     #[test]
+    fn i_comandi_cmf_non_cambiano() {
+        let (mut t, mut s, mut out) = (Nothing::default(), Buds::default(), Vec::new());
+        t.hello(&mut s, &mut out);
+        t.set(Anc::High, &mut out);
+        t.tick(&mut out);
+        let want = [
+            build(GET_BATTERY, &[], 1),
+            build(GET_ANC, &[], 2),
+            build(SET_ANC, &[1, 1, 0], 3),
+            build(GET_ANC, &[], 4),
+            build(GET_BATTERY, &[], 5),
+        ];
+        assert_eq!(out, want, "un invio per comando, come sempre");
+        t.feed(&response(RESP_BATTERY, &[3, 2, 82, 3, 79, 4, 64]), &mut s, &mut out);
+        assert_eq!(s.battery, [Some(82), Some(79), Some(64)]);
+        assert_eq!((s.noise, s.levels), (NOISE_ALL, LEVELS_ALL));
+    }
+
+    #[test]
     fn dati_strani_non_rompono_nulla() {
         let mut s = Buds::default();
         for p in [&[][..], &[9], &[2, 2], &[1, 0, 50], &[1, 200, 50], &[0, 99]] {
@@ -425,5 +563,17 @@ mod tests {
         for n in ["CMF Watch Pro", "Nothing Phone (2)", "Wireless Controller", "Galaxy Buds"] {
             assert!(!is_ours(n), "{n}");
         }
+        for (n, want) in [
+            ("CMF Buds", Some(Brand::Nothing)),
+            ("WH-1000XM5", Some(Brand::Sony)),
+            ("LE_WF-1000XM4", Some(Brand::Sony)),
+            ("LinkBuds S", Some(Brand::Sony)),
+            ("Galaxy Buds2 Pro (1A2B)", Some(Brand::Samsung)),
+            ("Wireless Controller", None),
+            ("Redmi Buds 4 Pro", None),
+        ] {
+            assert_eq!(brand(n), want, "{n}");
+        }
+        assert!(Brand::Nothing > Brand::Sony, "a parità restano le CMF");
     }
 }
