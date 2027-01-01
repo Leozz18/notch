@@ -77,10 +77,17 @@ impl Volume {
         }
     }
 
-    pub fn get(&self) -> f32 {
-        self.current.as_ref().map_or(0.0, |(v, _)| unsafe {
-            if v.GetMute().is_ok_and(|m| m.as_bool()) { 0.0 } else { v.GetMasterVolumeLevelScalar().unwrap_or(0.0) }
+    /// Volume scelto e muto.
+    pub fn get(&self) -> (f32, bool) {
+        self.current.as_ref().map_or((0.0, false), |(v, _)| unsafe {
+            (v.GetMasterVolumeLevelScalar().unwrap_or(0.0), v.GetMute().is_ok_and(|m| m.as_bool()))
         })
+    }
+
+    pub fn mute(&self, on: bool) {
+        if let Some((v, _)) = &self.current {
+            let _ = unsafe { v.SetMute(on, std::ptr::null()) };
+        }
     }
 
     pub fn set(&self, x: f32) {

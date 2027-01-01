@@ -44,6 +44,10 @@ The video shows the Italian interface; the app is also in English.
 
 **Calendar.** Click the time at the top right. Scroll through the months with the wheel; each day shows its week number and how far it is from today.
 
+<p align="center"><img src="assets/en/volumi.png" width="480" alt="App volumes"></p>
+
+**Volumes.** Click the speaker at the top to adjust or mute each app that uses audio. The brighter dots move with the sound, so you can see at once what is playing.
+
 **Video.** Drop a YouTube link on the notch to open an always-on-top player that you can move and resize freely.
 
 **Look.** Four themes, five colours, three sizes and three positions. You can turn off the features you don't use.

@@ -101,6 +101,8 @@ pub struct Gfx {
     write: IDWriteFactory,
     formats: Vec<((u32, bool), IDWriteTextFormat)>,
     art: Option<ID2D1BitmapBrush>,
+    /// Icone delle app già passate alla scheda grafica.
+    icons: Vec<(u64, ID2D1Bitmap)>,
     dashes: Option<ID2D1StrokeStyle>,
     pub scale: f32,
     /// Opacità e origine applicate a tutto ciò che si disegna.
@@ -175,6 +177,7 @@ impl Gfx {
                 swap,
                 formats: Vec::new(),
                 art: None,
+                icons: Vec::new(),
                 scale,
                 alpha: 1.0,
                 ox: 0.0,
@@ -352,22 +355,41 @@ impl Gfx {
         ok.map_or(0.0, |_| m.widthIncludingTrailingWhitespace)
     }
 
+    fn bitmap(&self, size: u32, px: &[u8]) -> Option<ID2D1Bitmap> {
+        let props = D2D1_BITMAP_PROPERTIES {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+        };
+        let base: &ID2D1RenderTarget = &self.ctx;
+        unsafe { base.CreateBitmap(D2D_SIZE_U { width: size, height: size }, Some(px.as_ptr().cast()), size * 4, &props).ok() }
+    }
+
     pub fn set_art(&mut self, px: Option<&[u8]>) {
         self.art = px.and_then(|px| unsafe {
-            let props = D2D1_BITMAP_PROPERTIES {
-                pixelFormat: D2D1_PIXEL_FORMAT {
-                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                },
-                dpiX: 96.0,
-                dpiY: 96.0,
-            };
+            let bmp = self.bitmap(ART, px)?;
             let base: &ID2D1RenderTarget = &self.ctx;
-            let bmp = base
-                .CreateBitmap(D2D_SIZE_U { width: ART, height: ART }, Some(px.as_ptr().cast()), ART * 4, &props)
-                .ok()?;
             base.CreateBitmapBrush(&bmp, None, None).ok()
         });
+    }
+
+    /// Icona quadrata; `id` la ritrova al disegno dopo.
+    pub fn picture(&mut self, id: u64, size: u32, px: &[u8], r: Rect) {
+        if !self.icons.iter().any(|i| i.0 == id) {
+            let Some(b) = self.bitmap(size, px) else { return };
+            self.icons.push((id, b));
+        }
+        let Some((_, b)) = self.icons.iter().find(|i| i.0 == id) else { return };
+        let r = rect(self.px(r.x), self.px(r.y), self.px(r.w), self.px(r.h)).d2d();
+        let base: &ID2D1RenderTarget = &self.ctx;
+        unsafe { base.DrawBitmap(b, Some(&r), self.alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None) };
+    }
+
+    pub fn forget_pictures(&mut self) {
+        self.icons.clear();
     }
 
     /// Copertina con angoli arrotondati; rossa se il brano non ne ha una.

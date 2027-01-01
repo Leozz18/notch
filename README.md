@@ -49,6 +49,10 @@ https://github.com/user-attachments/assets/4d03fd4d-9108-4452-af7c-f784dc00e710
 
 **Calendario.** Tocca l'ora in alto a destra. Sfogli i mesi con la rotella e di ogni giorno vedi settimana, distanza da oggi e feste italiane.
 
+<p align="center"><img src="assets/volumi.png" width="480" alt="Volumi delle app"></p>
+
+**Volumi.** Tocca l'altoparlante in alto per regolare o silenziare ogni app che usa l'audio. I punti più chiari si muovono con il suono: vedi subito chi sta suonando.
+
 **Video.** Trascina sul notch un link di YouTube: si apre un player sempre in primo piano, da spostare e ridimensionare dove vuoi.
 
 **Aspetto.** Quattro temi, cinque colori, tre dimensioni e tre posizioni. Le funzioni che non usi si possono spegnere.
@@ -123,6 +127,7 @@ Il programma è in `target\release\notch.exe`. `cargo test` esegue i test, e `no
 | `quick.rs`, `radar.rs`, `share.rs` | protocollo Quick Share, ricerca dei telefoni, scambi |
 | `crypto.rs`, `proto.rs` | cifratura con le funzioni di Windows, messaggi |
 | `timer.rs`, `chime.rs` | conto alla rovescia, suono |
+| `mixer.rs`, `sessions.rs` | volumi delle app, sessioni audio di Windows |
 | `calendar.rs` | calendario e feste |
 | `tray.rs` | icona vicino all'orologio |
 | `panel.rs`, `settings.rs`, `lang.rs` | impostazioni, lingue |

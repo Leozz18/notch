@@ -15,10 +15,12 @@ mod gfx;
 mod lang;
 mod link;
 mod media;
+mod mixer;
 mod panel;
 mod proto;
 mod quick;
 mod radar;
+mod sessions;
 mod settings;
 mod share;
 mod timer;
@@ -68,6 +70,8 @@ pub enum Event {
     Art(Option<Vec<u8>>),
     Volume,
     AudioDevice,
+    Apps(Vec<sessions::Found>),
+    Levels(f32, Vec<(u64, f32)>),
     Clip(clip::Data),
     Share(quick::News),
     Phone(radar::Seen),
@@ -110,6 +114,8 @@ struct Shell {
     look: Option<radar::Look>,
     me: quick::Me,
     volume: Option<audio::Volume>,
+    /// Vivo solo mentre si vedono i volumi delle app.
+    sessions: Option<Sender<sessions::Command>>,
     dragging: bool,
     /// File premuto e punto della pressione: diventa clic o trascinamento.
     press: Option<(usize, f32, f32)>,
@@ -472,6 +478,7 @@ impl Shell {
         }
         self.keep_time(false);
         self.keyboard();
+        self.mixer();
         if !self.animate {
             self.app.snap();
         }
@@ -562,13 +569,23 @@ impl Shell {
                 Event::Share(n) => self.news(n, now),
                 Event::Phone(s) => self.phone(s, now),
                 Event::Art(_) | Event::Clip(_) | Event::Buds(_) | Event::Media(_) => {}
+                Event::Apps(list) => {
+                    self.app.mixer.set_apps(list, now);
+                    self.app.dirty |= self.app.view == app::View::Mixer;
+                }
+                Event::Levels(pc, apps) => {
+                    if self.app.view == app::View::Mixer {
+                        self.app.mixer.set_levels(pc, &apps);
+                        self.app.dirty = true;
+                    }
+                }
                 Event::Volume | Event::AudioDevice => {
                     if let Some(v) = &mut self.volume {
                         if matches!(e, Event::AudioDevice) {
                             v.rebind();
                         }
-                        self.app.volume = v.get();
-                        self.app.dirty |= self.app.view == app::View::Music;
+                        let (x, mute) = v.get();
+                        self.app.set_volume(x, mute, now);
                     }
                 }
             }
@@ -578,8 +595,32 @@ impl Shell {
     fn set_volume(&mut self, x: f32) {
         if let Some(v) = &self.volume {
             v.set(x);
-            self.app.volume = x;
-            self.app.dirty = true;
+        }
+        self.app.set_volume(x, false, Instant::now());
+    }
+
+    /// Ascolta le app solo mentre si vedono, e riferisce a Windows i volumi scelti.
+    fn mixer(&mut self) {
+        let open = self.app.view == app::View::Mixer;
+        if open && self.sessions.is_none() {
+            let size = (22.0 * self.scale()).round() as u32;
+            let start = if self.demo { sessions::spawn_demo } else { sessions::spawn };
+            self.sessions = Some(start(self.ui.clone(), size));
+        }
+        for c in self.app.mixer.take() {
+            match c {
+                sessions::Command::Volume(sessions::PC, x) => self.set_volume(x),
+                sessions::Command::Mute(sessions::PC, on) => {
+                    if let Some(v) = &self.volume {
+                        v.mute(on);
+                    }
+                    self.app.volume = self.app.mixer.pc_volume();
+                }
+                c => _ = self.sessions.as_ref().map(|s| s.send(c)),
+            }
+        }
+        if !open && self.sessions.take().is_some() && let Some(g) = &mut self.gfx {
+            g.forget_pictures();
         }
     }
 
@@ -590,7 +631,7 @@ impl Shell {
             self.press = Some((i, x, y));
             unsafe { SetCapture(self.hwnd) };
         }
-        if action == Action::Timer(timer::Touch::Ruler) {
+        if action == Action::Timer(timer::Touch::Ruler) || matches!(action, Action::Mix(mixer::Touch::Bar(_))) {
             unsafe { SetCapture(self.hwnd) };
         }
         if action == Action::Volume {
@@ -735,8 +776,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     s.press = None;
                     return s.file(i);
                 }
-                if s.app.timer.dragging() {
-                    s.app.ruler_move(x, Instant::now());
+                if s.app.dragging() {
+                    s.app.drag_move(x, Instant::now());
                 } else if s.dragging {
                     s.set_volume(s.app.volume_at(x));
                 } else {
@@ -770,12 +811,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_LBUTTONUP => {
             let (held, open) = with(|s| {
                 let press = s.press.take();
-                let ruler = s.app.timer.dragging();
-                if ruler {
+                let held = s.app.dragging();
+                if held {
                     let (x, y) = point(lp, s.scale());
-                    s.app.ruler_up(x, y, Instant::now());
+                    s.app.drag_up(x, y, Instant::now());
                 }
-                (std::mem::take(&mut s.dragging) || ruler || press.is_some(), press.and_then(|p| s.file(p.0)))
+                (std::mem::take(&mut s.dragging) || held || press.is_some(), press.and_then(|p| s.file(p.0)))
             })
             .unwrap_or_default();
             if held {
@@ -799,9 +840,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 s.app.dirty = true;
             });
         }
-        // Un'altra finestra si è presa il mouse: il righello non resta appeso.
+        // Un'altra finestra si è presa il mouse: ciò che si trascinava non resta appeso.
         WM_CAPTURECHANGED => {
-            with(|s| s.app.timer.release(Instant::now()));
+            with(|s| s.app.release(Instant::now()));
         }
         WM_CLIPBOARDUPDATE => {
             with(|s| s.clip.as_ref().map(|c| c.send(clip::Command::Read)));
@@ -926,8 +967,10 @@ fn main() -> Result<()> {
         let mut app = App::new(Instant::now(), clock().0, set);
         app.files = files::load();
         app.pinned = has("--pin");
-        let volume = audio::Volume::new(ui.clone()).ok();
-        app.volume = volume.as_ref().map_or(0.0, |v| v.get());
+        // In prova il volume vero non si tocca.
+        let volume = if has("--demo") { None } else { audio::Volume::new(ui.clone()).ok() };
+        let (x, mute) = if has("--demo") { (0.7, false) } else { volume.as_ref().map_or((0.0, false), |v| v.get()) };
+        app.set_volume(x, mute, Instant::now());
         let mut shell = Shell {
             hwnd,
             app,
@@ -943,6 +986,7 @@ fn main() -> Result<()> {
             look: None,
             me: quick::Me::new(&pc),
             volume,
+            sessions: None,
             dragging: false,
             press: None,
             waiting: None,
